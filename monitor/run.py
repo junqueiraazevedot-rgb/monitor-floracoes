@@ -1,0 +1,90 @@
+"""Linha de comando do monitor.
+
+  python -m monitor.run diario                 # últimos 10 dias, avalia e manda e-mail se houver alerta novo
+  python -m monitor.run historico 2019-01-01   # coleta o histórico (linha de base), sem e-mail
+  python -m monitor.run avaliar                # recalcula todas as avaliações (após mudar limiares)
+  python -m monitor.run zonas                  # (re)publica os polígonos das zonas no Supabase
+"""
+import argparse
+import datetime as dt
+
+from shapely.geometry import shape
+
+from . import config, sentinelhub, store, analise, notifica
+
+
+def publicar_zonas():
+    linhas = [{**z["properties"], "geom": z["geometry"]} for z in config.zonas()]
+    store.upsert("zonas", linhas, "id")
+    print(f"{len(linhas)} zonas publicadas")
+
+
+def coletar(inicio: dt.date, fim: dt.date):
+    cli = sentinelhub.Cliente()
+    for z in config.zonas():
+        zid = z["properties"]["id"]
+        a = inicio
+        while a <= fim:                       # em blocos de 6 meses
+            b = min(fim, a + dt.timedelta(days=182))
+            linhas = cli.estatisticas(z["geometry"], a, b)
+            for l in linhas:
+                l["zona"] = zid
+            store.upsert("observacoes", linhas, "zona,data,sensor")
+            print(f"{zid}: {a}..{b} -> {len(linhas)} imagens")
+            a = b + dt.timedelta(days=1)
+
+
+def avaliar(desde: dt.date | None = None, notificar=False):
+    novos = []
+    for z in config.zonas():
+        p = z["properties"]
+        obs = store.observacoes(p["id"])
+        res = analise.avaliar(obs, p["tipo"])
+        if desde:
+            res = [r for r in res if r["data"] >= desde]
+        ja = store.avaliacoes_existentes(p["id"], desde or dt.date(2000, 1, 1))
+        linhas = []
+        for r in res:
+            antigo = ja.get(str(r["data"]))
+            enviar = notificar and r["nivel"] != "normal" and not (antigo and antigo.get("notificado"))
+            linhas.append({"zona": p["id"], "data": str(r["data"]), "metrica": r["metrica"],
+                           "valor": r["valor"], "base": r["base"], "spread": r["spread"],
+                           "n_base": r["n_base"], "z": round(r["z"], 2), "delta": r["delta"],
+                           "nivel": r["nivel"], "sinais": r["sinais"], "valid_frac": r["valid_frac"],
+                           "notificado": bool(antigo and antigo.get("notificado")) or enviar})
+            if enviar:
+                c = shape(z["geometry"]).representative_point()
+                novos.append((p, r, (c.x, c.y)))
+        store.upsert("avaliacoes", linhas, "zona,data")
+        alertas = [l for l in linhas if l["nivel"] != "normal"]
+        print(f"{p['id']}: {len(linhas)} avaliações, {len(alertas)} acima do normal")
+    if novos:
+        ok = notifica.enviar(novos)
+        print(f"e-mail {'enviado' if ok else 'NÃO enviado (SMTP não configurado)'}: {len(novos)} itens")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    d = sub.add_parser("diario"); d.add_argument("--dias", type=int, default=10)
+    h = sub.add_parser("historico"); h.add_argument("inicio"); h.add_argument("fim", nargs="?")
+    sub.add_parser("avaliar")
+    sub.add_parser("zonas")
+    a = ap.parse_args()
+    hoje = dt.date.today()
+    if a.cmd == "diario":
+        ini = hoje - dt.timedelta(days=a.dias)
+        coletar(ini, hoje)
+        avaliar(desde=ini, notificar=True)
+    elif a.cmd == "historico":
+        publicar_zonas()
+        coletar(dt.date.fromisoformat(a.inicio), dt.date.fromisoformat(a.fim) if a.fim else hoje)
+        avaliar()
+    elif a.cmd == "zonas":
+        publicar_zonas()
+    else:
+        avaliar()
+
+
+if __name__ == "__main__":
+    main()

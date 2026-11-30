@@ -1,0 +1,45 @@
+"""Envio de alertas por e-mail (SMTP)."""
+import smtplib
+import ssl
+from email.mime.text import MIMEText
+
+from . import config
+
+ROTULO = {"atencao": "ATENÇÃO", "alerta": "ALERTA"}
+SINAIS = {"agua_escura": "água escura com clorofila alta (padrão tipo Karenia)",
+          "escuma": "material flutuante / escuma na superfície"}
+
+
+def link_copernicus(zona_props, data, centro):
+    lon, lat = centro
+    zoom = 14 if zona_props["tipo"] == "lagoa" else 12
+    return (f"https://browser.dataspace.copernicus.eu/?zoom={zoom}&lat={lat:.4f}&lng={lon:.4f}"
+            f"&datasetId=S2_L2A_CDAS&fromTime={data}T00%3A00%3A00.000Z&toTime={data}T23%3A59%3A59.999Z"
+            f"&layerId=1_TRUE_COLOR&dateMode=SINGLE")
+
+
+def enviar(itens):
+    """itens: lista de (props_zona, avaliacao, centro_lonlat)."""
+    if not itens or not (config.SMTP_USER and config.SMTP_PASS and config.EMAIL_TO):
+        return False
+    pior = "alerta" if any(a["nivel"] == "alerta" for _, a, _ in itens) else "atencao"
+    nomes = ", ".join(sorted({p["nome"] for p, _, _ in itens}))
+    assunto = f"[{ROTULO[pior]}] Possível floração — {nomes}"
+    linhas = ["<h2>Monitor de florações por satélite</h2>"]
+    for p, a, c in itens:
+        extra = "".join(f"<li>{SINAIS[s]}</li>" for s in a["sinais"])
+        linhas.append(
+            f"<h3>{ROTULO[a['nivel']]} · {p['nome']} · {a['data']}</h3>"
+            f"<ul><li>NDCI ({a['metrica'].split('_')[1]}): <b>{a['valor']:.3f}</b> "
+            f"(normal para a época: {a['base']:.3f}; {a['z']:+.1f} desvios)</li>"
+            f"<li>Área da zona sem nuvem: {a['valid_frac'] * 100:.0f}%</li>{extra}</ul>"
+            f"<p><a href='{link_copernicus(p, a['data'], c)}'>Ver a imagem no Copernicus Browser</a></p>")
+    if config.PAINEL_URL:
+        linhas.append(f"<p><a href='{config.PAINEL_URL}'>Abrir o painel</a></p>")
+    linhas.append("<p style='color:#777'>Indicação óptica automática — confirmar com amostra de campo.</p>")
+    msg = MIMEText("\n".join(linhas), "html", "utf-8")
+    msg["Subject"], msg["From"], msg["To"] = assunto, config.SMTP_USER, ", ".join(config.EMAIL_TO)
+    with smtplib.SMTP_SSL(config.SMTP_HOST, config.SMTP_PORT, context=ssl.create_default_context()) as s:
+        s.login(config.SMTP_USER, config.SMTP_PASS)
+        s.sendmail(config.SMTP_USER, config.EMAIL_TO, msg.as_string())
+    return True

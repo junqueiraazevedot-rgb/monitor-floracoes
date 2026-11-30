@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Monitor de florações · SC</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-adapter-date-fns@3.0.0/dist/chartjs-adapter-date-fns.bundle.min.js"></script>
+<script src="config.js"></script>
+<style>
+  :root { --bg:#f6f7f5; --card:#fff; --ink:#1d2a2e; --mut:#66757a; --line:#e2e6e3;
+          --normal:#2f9e75; --atencao:#e0a21a; --alerta:#d1432f; --azul:#1f6f9a; }
+  * { box-sizing:border-box }
+  body { margin:0; font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--ink) }
+  header { padding:18px 22px 10px; display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 16px }
+  h1 { font-size:20px; margin:0 } header .sub { color:var(--mut); font-size:13px }
+  main { display:grid; grid-template-columns: minmax(320px, 420px) 1fr; gap:16px; padding:0 22px 22px }
+  @media (max-width:900px){ main { grid-template-columns:1fr } }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px }
+  .card h2 { font-size:14px; text-transform:uppercase; letter-spacing:.04em; color:var(--mut); margin:0 0 10px }
+  #mapa { height:420px; border-radius:10px }
+  .zona { display:flex; align-items:center; gap:10px; padding:8px 6px; border-radius:8px; cursor:pointer }
+  .zona:hover, .zona.sel { background:#eef3f1 }
+  .dot { width:12px; height:12px; border-radius:50%; flex:none }
+  .zona .n { flex:1 } .zona .d { color:var(--mut); font-size:12px; text-align:right }
+  .pill { font-size:11px; font-weight:600; padding:2px 8px; border-radius:99px; color:#fff }
+  .lista-alertas div { padding:8px 0; border-bottom:1px solid var(--line); font-size:14px }
+  .lista-alertas small { color:var(--mut) }
+  #grafico-wrap { height:340px }
+  .leg { font-size:12px; color:var(--mut); margin-top:6px }
+  .vazio { color:var(--mut); font-size:14px }
+  a { color:var(--azul) }
+</style>
+</head>
+<body>
+<header>
+  <h1>Monitor de florações por satélite</h1>
+  <span class="sub">Sentinel-2 · índice de clorofila (NDCI) comparado com o normal de cada zona para a época do ano</span>
+</header>
+<main>
+  <div style="display:grid; gap:16px; align-content:start">
+    <div class="card"><h2>Zonas · situação na última imagem</h2><div id="zonas"></div></div>
+    <div class="card"><h2>Alertas recentes (90 dias)</h2><div id="alertas" class="lista-alertas"></div></div>
+  </div>
+  <div style="display:grid; gap:16px; align-content:start">
+    <div class="card"><div id="mapa"></div></div>
+    <div class="card">
+      <h2 id="titulo-graf">Série temporal</h2>
+      <div id="grafico-wrap"><canvas id="grafico"></canvas></div>
+      <div class="leg">Linhas: NDCI mediano (p50) e das manchas mais fortes (p90) da zona. Pontos coloridos: datas em atenção ou alerta (passe o mouse para ver o normal da época). Indicação óptica — confirmar com amostra.</div>
+    </div>
+  </div>
+</main>
+<script>
+const COR = { normal: "var(--normal)", atencao: "var(--atencao)", alerta: "var(--alerta)" };
+const HEX = { normal: "#2f9e75", atencao: "#e0a21a", alerta: "#d1432f", semdado: "#9aa5a8" };
+const ROT = { normal: "normal", atencao: "atenção", alerta: "alerta" };
+const SIN = { agua_escura: "água escura (tipo Karenia)", escuma: "escuma" };
+
+async function q(tabela, params) {
+  const u = `${CONFIG.SUPABASE_URL}/rest/v1/${tabela}?${params}`;
+  const r = await fetch(u, { headers: { apikey: CONFIG.SUPABASE_ANON_KEY, Authorization: `Bearer ${CONFIG.SUPABASE_ANON_KEY}` } });
+  if (!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+const ts = d => new Date(d + "T12:00:00").getTime();
+const fmt = d => new Date(d + "T12:00:00").toLocaleDateString("pt-BR");
+
+let mapa, camadas = {}, grafico, zonas = [], ultimas = {};
+
+async function iniciar() {
+  zonas = await q("zonas", "select=*&order=area,nome");
+  const desde = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
+  const [ult, alertas] = await Promise.all([
+    q("avaliacoes", "select=*&order=data.desc&limit=400"),
+    q("avaliacoes", `select=*&nivel=neq.normal&data=gte.${desde}&order=data.desc`)
+  ]);
+  for (const a of ult) if (!ultimas[a.zona]) ultimas[a.zona] = a;
+
+  mapa = L.map("mapa", { scrollWheelZoom: false });
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(mapa);
+  const grupo = L.featureGroup().addTo(mapa);
+  const elZ = document.getElementById("zonas");
+  for (const z of zonas) {
+    const u = ultimas[z.id], nivel = u ? u.nivel : "semdado";
+    const lyr = L.geoJSON(z.geom, { style: { color: HEX[nivel], weight: 2, fillOpacity: .35 } })
+      .bindTooltip(`${z.nome}<br>${u ? ROT[u.nivel] + " · " + fmt(u.data) : "sem dados"}`).on("click", () => selecionar(z.id));
+    lyr.addTo(grupo); camadas[z.id] = lyr;
+    const div = document.createElement("div");
+    div.className = "zona"; div.id = "z-" + z.id; div.onclick = () => selecionar(z.id);
+    div.innerHTML = `<span class="dot" style="background:${HEX[nivel]}"></span><span class="n">${z.nome}<br><small style="color:var(--mut)">${z.area}</small></span>
+      <span class="d">${u ? `<span class="pill" style="background:${HEX[u.nivel]}">${ROT[u.nivel]}</span><br>${fmt(u.data)}` : "sem dados"}</span>`;
+    elZ.appendChild(div);
+  }
+  mapa.fitBounds(grupo.getBounds(), { padding: [10, 10] });
+
+  const elA = document.getElementById("alertas");
+  if (!alertas.length) elA.innerHTML = '<span class="vazio">Nenhuma zona acima do normal nos últimos 90 dias.</span>';
+  for (const a of alertas) {
+    const z = zonas.find(x => x.id === a.zona);
+    const s = (a.sinais || []).map(x => SIN[x]).filter(Boolean).join(", ");
+    elA.insertAdjacentHTML("beforeend", `<div><span class="pill" style="background:${HEX[a.nivel]}">${ROT[a.nivel]}</span>
+      <b>${z ? z.nome : a.zona}</b> · ${fmt(a.data)}<br><small>NDCI ${a.valor.toFixed(3)} (normal ${a.base.toFixed(3)}, ${a.z >= 0 ? "+" : ""}${a.z.toFixed(1)} desvios)${s ? " · " + s : ""}</small></div>`);
+  }
+  selecionar((alertas[0] && alertas[0].zona) || zonas[0].id);
+}
+
+async function selecionar(id) {
+  document.querySelectorAll(".zona").forEach(e => e.classList.toggle("sel", e.id === "z-" + id));
+  const z = zonas.find(x => x.id === id);
+  document.getElementById("titulo-graf").textContent = "Série temporal · " + z.nome;
+  const [obs, av] = await Promise.all([
+    q("observacoes", `select=data,ndci_p50,ndci_p90,valid_frac&zona=eq.${id}&valid_frac=gte.0.4&order=data`),
+    q("avaliacoes", `select=*&zona=eq.${id}&nivel=neq.normal&order=data`)
+  ]);
+  const ds = [
+    { label: "NDCI p50", data: obs.map(o => ({ x: ts(o.data), y: o.ndci_p50 })), borderColor: "#1f6f9a", pointRadius: 1.5, borderWidth: 1.5, tension: .2 },
+    { label: "NDCI p90", data: obs.map(o => ({ x: ts(o.data), y: o.ndci_p90 })), borderColor: "#8fb9cf", pointRadius: 0, borderWidth: 1, tension: .2 },
+    { label: "Atenção/alerta", type: "scatter", data: av.map(a => ({ x: ts(a.data), y: a.valor, a })),
+      pointBackgroundColor: av.map(a => HEX[a.nivel]), pointRadius: 6, pointBorderColor: "#fff" }
+  ];
+  if (grafico) grafico.destroy();
+  grafico = new Chart(document.getElementById("grafico"), {
+    type: "line", data: { datasets: ds },
+    options: { maintainAspectRatio: false, parsing: false, interaction: { mode: "nearest", intersect: false },
+      scales: { x: { type: "time", time: { unit: "month" } }, y: { title: { display: true, text: "NDCI" } } },
+      plugins: { tooltip: { callbacks: { label: c => {
+        const a = c.raw.a; if (!a) return `${c.dataset.label}: ${c.parsed.y.toFixed(3)}`;
+        return `${ROT[a.nivel]}: ${a.valor.toFixed(3)} (normal ${a.base.toFixed(3)}, ${a.z.toFixed(1)} desvios)`; } } } } }
+  });
+  mapa.fitBounds(camadas[id].getBounds(), { maxZoom: 13, padding: [20, 20] });
+}
+
+iniciar().catch(e => { document.querySelector("main").innerHTML = `<div class="card">Erro ao carregar dados: ${e.message}<br>Confira o arquivo config.js.</div>`; });
+</script>
+</body>
+</html>
