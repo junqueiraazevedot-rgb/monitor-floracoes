@@ -38,7 +38,7 @@
 <body>
 <header>
   <h1>Monitor de florações por satélite</h1>
-  <span class="sub">Sentinel-2 · índice de clorofila (NDCI) comparado com o normal de cada zona para a época do ano</span>
+  <span class="sub">Sentinel-2 (lagoas e baías) e Sentinel-3 (mar) · índices comparados com o normal de cada zona para a época do ano</span>
 </header>
 <main>
   <div style="display:grid; gap:16px; align-content:start">
@@ -50,7 +50,7 @@
     <div class="card">
       <h2 id="titulo-graf">Série temporal</h2>
       <div id="grafico-wrap"><canvas id="grafico"></canvas></div>
-      <div class="leg">Linhas: NDCI mediano (p50) e das manchas mais fortes (p90) da zona. Pontos coloridos: datas em atenção ou alerta (passe o mouse para ver o normal da época). Indicação óptica — confirmar com amostra.</div>
+      <div class="leg">Lagoas e baías: NDCI mediano (p50) e das manchas mais fortes (p90). Mar: MCI (clorofila / dinoflagelado) e NDNI (Noctiluca) das manchas mais fortes do setor. Pontos coloridos: datas em atenção ou alerta (passe o mouse para ver o normal da época). Indicação óptica — confirmar com amostra.</div>
     </div>
   </div>
 </main>
@@ -58,7 +58,9 @@
 const COR = { normal: "var(--normal)", atencao: "var(--atencao)", alerta: "var(--alerta)" };
 const HEX = { normal: "#2f9e75", atencao: "#e0a21a", alerta: "#d1432f", semdado: "#9aa5a8" };
 const ROT = { normal: "normal", atencao: "atenção", alerta: "alerta" };
-const SIN = { agua_escura: "água escura (tipo Karenia)", escuma: "escuma" };
+const SIN = { agua_escura: "água escura (tipo Karenia)", escuma: "escuma", noctiluca: "Noctiluca", clorofila_alta: "clorofila muito alta" };
+const IND = m => ({ ndci: "NDCI", mci: "MCI", ndni: "NDNI" })[m.split("_")[0]] + " " + m.split("_")[1];
+const casas = m => m.startsWith("mci") ? 4 : 3;
 
 async function q(tabela, params) {
   const u = `${CONFIG.SUPABASE_URL}/rest/v1/${tabela}?${params}`;
@@ -103,7 +105,7 @@ async function iniciar() {
     const z = zonas.find(x => x.id === a.zona);
     const s = (a.sinais || []).map(x => SIN[x]).filter(Boolean).join(", ");
     elA.insertAdjacentHTML("beforeend", `<div><span class="pill" style="background:${HEX[a.nivel]}">${ROT[a.nivel]}</span>
-      <b>${z ? z.nome : a.zona}</b> · ${fmt(a.data)}<br><small>NDCI ${a.valor.toFixed(3)} (normal ${a.base.toFixed(3)}, ${a.z >= 0 ? "+" : ""}${a.z.toFixed(1)} desvios)${s ? " · " + s : ""}</small></div>`);
+      <b>${z ? z.nome : a.zona}</b> · ${fmt(a.data)}<br><small>${IND(a.metrica)} ${a.valor.toFixed(casas(a.metrica))} (normal ${a.base.toFixed(casas(a.metrica))}, ${a.z >= 0 ? "+" : ""}${a.z.toFixed(1)} desvios)${s ? " · " + s : ""}</small></div>`);
   }
   selecionar((alertas[0] && alertas[0].zona) || zonas[0].id);
 }
@@ -112,26 +114,31 @@ async function selecionar(id) {
   document.querySelectorAll(".zona").forEach(e => e.classList.toggle("sel", e.id === "z-" + id));
   const z = zonas.find(x => x.id === id);
   document.getElementById("titulo-graf").textContent = "Série temporal · " + z.nome;
+  const mar = z.tipo === "mar";
+  const campos = mar ? "data,mci_p90,mci_p99,ndni_p99,valid_frac" : "data,ndci_p50,ndci_p90,valid_frac";
   const [obs, av] = await Promise.all([
-    q("observacoes", `select=data,ndci_p50,ndci_p90,valid_frac&zona=eq.${id}&valid_frac=gte.0.4&order=data`),
+    q("observacoes", `select=${campos}&zona=eq.${id}&valid_frac=gte.${mar ? 0.25 : 0.4}&order=data`),
     q("avaliacoes", `select=*&zona=eq.${id}&nivel=neq.normal&order=data`)
   ]);
-  const ds = [
-    { label: "NDCI p50", data: obs.map(o => ({ x: ts(o.data), y: o.ndci_p50 })), borderColor: "#1f6f9a", pointRadius: 1.5, borderWidth: 1.5, tension: .2 },
-    { label: "NDCI p90", data: obs.map(o => ({ x: ts(o.data), y: o.ndci_p90 })), borderColor: "#8fb9cf", pointRadius: 0, borderWidth: 1, tension: .2 },
-    { label: "Atenção/alerta", type: "scatter", data: av.map(a => ({ x: ts(a.data), y: a.valor, a })),
-      pointBackgroundColor: av.map(a => HEX[a.nivel]), pointRadius: 6, pointBorderColor: "#fff" }
-  ];
+  const linha = (rot, campo, cor, eixo, w) => ({ label: rot, yAxisID: eixo, data: obs.filter(o => o[campo] != null).map(o => ({ x: ts(o.data), y: o[campo] })),
+    borderColor: cor, pointRadius: w > 1 ? 1.5 : 0, borderWidth: w, tension: .2 });
+  const ds = mar
+    ? [linha("MCI p99 (dinoflagelado)", "mci_p99", "#1f6f9a", "y", 1.5), linha("MCI p90", "mci_p90", "#8fb9cf", "y", 1),
+       linha("NDNI p99 (Noctiluca)", "ndni_p99", "#e0822a", "y2", 1)]
+    : [linha("NDCI p50", "ndci_p50", "#1f6f9a", "y", 1.5), linha("NDCI p90", "ndci_p90", "#8fb9cf", "y", 1)];
+  ds.push({ label: "Atenção/alerta", type: "scatter", yAxisID: av.length && av[0].metrica.startsWith("ndni") ? "y2" : "y",
+    data: av.map(a => ({ x: ts(a.data), y: a.valor, a })), pointBackgroundColor: av.map(a => HEX[a.nivel]), pointRadius: 6, pointBorderColor: "#fff" });
+  const escalas = { x: { type: "time", time: { unit: "month" } }, y: { title: { display: true, text: mar ? "MCI" : "NDCI" } } };
+  if (mar) escalas.y2 = { position: "right", grid: { drawOnChartArea: false }, title: { display: true, text: "NDNI" } };
   if (grafico) grafico.destroy();
   grafico = new Chart(document.getElementById("grafico"), {
     type: "line", data: { datasets: ds },
-    options: { maintainAspectRatio: false, parsing: false, interaction: { mode: "nearest", intersect: false },
-      scales: { x: { type: "time", time: { unit: "month" } }, y: { title: { display: true, text: "NDCI" } } },
+    options: { maintainAspectRatio: false, parsing: false, interaction: { mode: "nearest", intersect: false }, scales: escalas,
       plugins: { tooltip: { callbacks: { label: c => {
-        const a = c.raw.a; if (!a) return `${c.dataset.label}: ${c.parsed.y.toFixed(3)}`;
-        return `${ROT[a.nivel]}: ${a.valor.toFixed(3)} (normal ${a.base.toFixed(3)}, ${a.z.toFixed(1)} desvios)`; } } } } }
+        const a = c.raw.a; if (!a) return `${c.dataset.label}: ${c.parsed.y.toFixed(4)}`;
+        return `${ROT[a.nivel]} · ${IND(a.metrica)}: ${a.valor.toFixed(casas(a.metrica))} (normal ${a.base.toFixed(casas(a.metrica))}, ${a.z.toFixed(1)} desvios)`; } } } } }
   });
-  mapa.fitBounds(camadas[id].getBounds(), { maxZoom: 13, padding: [20, 20] });
+  mapa.fitBounds(camadas[id].getBounds(), { maxZoom: z.tipo === "mar" ? 9 : 13, padding: [20, 20] });
 }
 
 iniciar().catch(e => { document.querySelector("main").innerHTML = `<div class="card">Erro ao carregar dados: ${e.message}<br>Confira o arquivo config.js.</div>`; });

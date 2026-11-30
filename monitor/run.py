@@ -1,7 +1,7 @@
 """Linha de comando do monitor.
 
   python -m monitor.run diario                 # últimos 10 dias, avalia e manda e-mail se houver alerta novo
-  python -m monitor.run historico 2019-01-01   # coleta o histórico (linha de base), sem e-mail
+  python -m monitor.run historico 2019-01-01   # coleta o histórico (padrão desde 2022), sem e-mail
   python -m monitor.run avaliar                # recalcula todas as avaliações (após mudar limiares)
   python -m monitor.run zonas                  # (re)publica os polígonos das zonas no Supabase
 """
@@ -26,9 +26,12 @@ def coletar(inicio: dt.date, fim: dt.date):
         a = inicio
         while a <= fim:                       # em blocos de 6 meses
             b = min(fim, a + dt.timedelta(days=182))
-            linhas = cli.estatisticas(z["geometry"], a, b)
+            linhas = cli.estatisticas(z["geometry"], a, b, z["properties"].get("sensor", "S2"))
             for l in linhas:
                 l["zona"] = zid
+            if linhas:
+                cols = set().union(*linhas)       # PostgREST exige o mesmo conjunto de colunas no lote
+                linhas = [{c: l.get(c) for c in cols} for l in linhas]
             store.upsert("observacoes", linhas, "zona,data,sensor")
             print(f"{zid}: {a}..{b} -> {len(linhas)} imagens")
             a = b + dt.timedelta(days=1)
@@ -67,7 +70,7 @@ def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("diario"); d.add_argument("--dias", type=int, default=10)
-    h = sub.add_parser("historico"); h.add_argument("inicio"); h.add_argument("fim", nargs="?")
+    h = sub.add_parser("historico"); h.add_argument("inicio", nargs="?", default=config.HISTORICO_INICIO); h.add_argument("fim", nargs="?")
     sub.add_parser("avaliar")
     sub.add_parser("zonas")
     a = ap.parse_args()

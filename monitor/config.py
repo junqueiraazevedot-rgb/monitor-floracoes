@@ -6,6 +6,9 @@ import pathlib
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 ZONAS_GEOJSON = ROOT / "data" / "zonas.geojson"
 
+# Histórico padrão (linha de base). Começar em 2022 poupa a cota gratuita do Copernicus.
+HISTORICO_INICIO = "2022-01-01"
+
 # Credenciais (vêm de variáveis de ambiente / secrets do GitHub)
 CDSE_CLIENT_ID = os.getenv("CDSE_CLIENT_ID", "")
 CDSE_CLIENT_SECRET = os.getenv("CDSE_CLIENT_SECRET", "")
@@ -39,11 +42,21 @@ LIMIARES = {
     "baia":  {"metricas": ["ndci_p90", "ndci_p50"],
               "atencao": {"z": 2.0, "delta": 0.02},
               "alerta":  {"z": 3.0, "delta": 0.035}},
+    # Mar aberto (Sentinel-3): olha as manchas mais fortes de cada setor.
+    #  mci_*  -> dinoflagelado / alta biomassa com clorofila (unidades de reflectância TOA)
+    #  ndni_* -> Noctiluca vermelha
+    "mar":   {"metricas": ["mci_p99", "mci_p90", "ndni_p99"],
+              "atencao": {"z": 2.5, "delta": {"mci": 0.002, "ndni": 0.05}},
+              "alerta":  {"z": 3.5, "delta": {"mci": 0.004, "ndni": 0.10}}},
 }
+
+# Mínimo de cobertura sem nuvem por tipo de zona (setores do mar são grandes: 25% já é muita área)
+MIN_VALID_POR_TIPO = {"lagoa": 0.40, "baia": 0.40, "mar": 0.25}
 
 # Assinaturas extras
 ESCURA_FATOR_B04 = 0.70      # "água preta" (Karenia): vermelho < 70% da base junto com NDCI alto
 ESCUMA_FAI_P90 = 0.02        # material flutuante / escuma
+ESCURA_FATOR_R665 = 0.80     # mar: vermelho < 80% do normal junto com MCI alto -> tipo Karenia
 
 
 def zonas():

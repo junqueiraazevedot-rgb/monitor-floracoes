@@ -49,6 +49,11 @@ add("baia_norte_leste", "Baía Norte", "Baía Norte - lado da ilha", bn.intersec
 add("baia_sul_oeste", "Baía Sul", "Baía Sul - lado continental", bs.intersection(box(-48.70, -27.90, -48.595, -27.55)), "baia")
 add("baia_sul_leste", "Baía Sul", "Baía Sul - lado da ilha", bs.intersection(box(-48.595, -27.90, -48.45, -27.55)), "baia")
 
+for z in zonas:
+    z["properties"]["sensor"] = "S2"
+# preserva as zonas do mar (geradas a partir de data/costa_aproximada.json)
+antigas = json.loads((ROOT / "data" / "zonas.geojson").read_text())["features"] if (ROOT / "data" / "zonas.geojson").exists() else []
+zonas += [f for f in antigas if f["properties"].get("tipo") == "mar"]
 out = {"type": "FeatureCollection", "features": zonas}
 (ROOT / "data" / "zonas.geojson").write_text(json.dumps(out))
 for z in zonas: print(f'{z["properties"]["id"]:20s} {z["properties"]["km2"]:7.2f} km²  {z["geometry"]["type"]}')

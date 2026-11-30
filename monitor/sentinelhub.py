@@ -40,6 +40,31 @@ function evaluatePixel(s) {
 }
 """
 
+# Sentinel-3 OLCI (300 m, diário) para o mar aberto. Reflectância de topo da atmosfera;
+# como o alerta compara com o normal do próprio setor, o viés atmosférico médio se cancela.
+#  B04=490  B06=560  B08=665  B10=681  B11=709  B12=754  B17=865  B21=1020 nm
+EVALSCRIPT_S3 = """//VERSION=3
+function setup() {
+  return {
+    input: [{bands: ["B04","B06","B08","B10","B11","B12","B17","B21","dataMask"]}],
+    output: [
+      {id: "mci",  bands: 1, sampleType: "FLOAT32"},
+      {id: "ndni", bands: 1, sampleType: "FLOAT32"},
+      {id: "r665", bands: 1, sampleType: "FLOAT32"},
+      {id: "dataMask", bands: 1}
+    ]
+  };
+}
+function evaluatePixel(s) {
+  var ndwi = (s.B06 - s.B17) / (s.B06 + s.B17);
+  var nuvem = s.B21 > 0.06 || s.B04 > 0.22;           // nuvem / reflexo forte
+  var ok = s.dataMask == 1 && ndwi > 0.1 && !nuvem;
+  var mci = s.B11 - s.B10 - (s.B12 - s.B10) * (708.75 - 681.25) / (753.75 - 681.25);
+  var ndni = (s.B11 - s.B04) / (s.B11 + s.B04);        // Noctiluca vermelha (análogo ao NDNI do S2)
+  return {mci: [mci], ndni: [ndni], r665: [s.B08], dataMask: [ok ? 1 : 0]};
+}
+"""
+
 _to_utm = Transformer.from_crs(4326, 32722, always_xy=True)
 
 
@@ -64,22 +89,28 @@ class Cliente:
         self._token, self._exp = j["access_token"], time.time() + j.get("expires_in", 600)
         return self._token
 
-    def estatisticas(self, geometria_wgs84, inicio: dt.date, fim: dt.date, max_nuvem=90):
+    def estatisticas(self, geometria_wgs84, inicio: dt.date, fim: dt.date, sensor="S2"):
         """Retorna lista de dicts (uma linha por data com imagem) para a geometria."""
         geom = shp_transform(shape(geometria_wgs84), _para_utm)
+        if sensor == "S3":
+            dados = [{"type": "sentinel-3-olci", "dataFilter": {"mosaickingOrder": "mostRecent"}}]
+            script, res, pct = EVALSCRIPT_S3, 300, [50, 90, 99]
+        else:
+            dados = [{"type": "sentinel-2-l2a",
+                      "dataFilter": {"maxCloudCoverage": 90, "mosaickingOrder": "leastCC"}}]
+            script, res, pct = EVALSCRIPT, 20, [10, 50, 90]
         body = {
             "input": {
                 "bounds": {"geometry": mapping(geom), "properties": {"crs": UTM22S}},
-                "data": [{"type": "sentinel-2-l2a",
-                          "dataFilter": {"maxCloudCoverage": max_nuvem, "mosaickingOrder": "leastCC"}}],
+                "data": dados,
             },
             "aggregation": {
                 "timeRange": {"from": f"{inicio}T00:00:00Z", "to": f"{fim}T23:59:59Z"},
                 "aggregationInterval": {"of": "P1D"},
-                "evalscript": EVALSCRIPT,
-                "resx": 20, "resy": 20,
+                "evalscript": script,
+                "resx": res, "resy": res,
             },
-            "calculations": {"default": {"statistics": {"default": {"percentiles": {"k": [10, 50, 90]}}}}},
+            "calculations": {"default": {"statistics": {"default": {"percentiles": {"k": pct}}}}},
         }
         for tentativa in range(4):
             r = requests.post(STATS_URL, json=body, timeout=300,
@@ -89,7 +120,7 @@ class Cliente:
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"Statistical API {r.status_code}: {r.text[:500]}")
-            return parse_resposta(r.json())
+            return parse_resposta(r.json()) if sensor == "S2" else parse_resposta_s3(r.json())
         raise RuntimeError("Statistical API: limite de requisições excedido")
 
 
@@ -126,5 +157,28 @@ def parse_resposta(j):
             "ndci_p90": p.get("90.0"),
             "b04_p50": (s_b04 or {}).get("percentiles", {}).get("50.0"),
             "fai_p90": (s_fai or {}).get("percentiles", {}).get("90.0"),
+        })
+    return linhas
+
+
+def parse_resposta_s3(j):
+    linhas = []
+    for item in j.get("data", []):
+        if item.get("error"):
+            continue
+        out = item.get("outputs", {})
+        mci, ndni, r665 = _stats(out, "mci"), _stats(out, "ndni"), _stats(out, "r665")
+        if not mci or not mci.get("sampleCount"):
+            continue
+        n, validos = mci["sampleCount"], mci["sampleCount"] - mci.get("noDataCount", 0)
+        if validos <= 0:
+            continue
+        pm, pn, pr = mci.get("percentiles", {}), (ndni or {}).get("percentiles", {}), (r665 or {}).get("percentiles", {})
+        linhas.append({
+            "data": item["interval"]["from"][:10], "sensor": "S3", "n_pixels": n,
+            "valid_frac": round(validos / n, 3),
+            "mci_p50": pm.get("50.0"), "mci_p90": pm.get("90.0"), "mci_p99": pm.get("99.0"),
+            "ndni_p90": pn.get("90.0"), "ndni_p99": pn.get("99.0"),
+            "r665_p50": pr.get("50.0"),
         })
     return linhas

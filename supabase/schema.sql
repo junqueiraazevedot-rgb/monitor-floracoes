@@ -4,7 +4,8 @@ create table if not exists public.zonas (
   id    text primary key,
   area  text not null,
   nome  text not null,
-  tipo  text not null check (tipo in ('lagoa','baia')),
+  tipo  text not null check (tipo in ('lagoa','baia','mar')),
+  sensor text default 'S2',
   km2   real,
   geom  jsonb not null            -- GeoJSON (WGS84)
 );
@@ -21,6 +22,12 @@ create table if not exists public.observacoes (
   ndci_p90    real,
   b04_p50     real,               -- reflectância no vermelho (água escura = Karenia)
   fai_p90     real,               -- material flutuante / escuma
+  mci_p50     real,               -- Sentinel-3 (mar): pico de 709 nm
+  mci_p90     real,
+  mci_p99     real,
+  ndni_p90    real,               -- Sentinel-3 (mar): Noctiluca
+  ndni_p99    real,
+  r665_p50    real,
   criado_em   timestamptz default now(),
   primary key (zona, data, sensor)
 );

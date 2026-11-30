@@ -7,14 +7,19 @@ from . import config
 
 ROTULO = {"atencao": "ATENÇÃO", "alerta": "ALERTA"}
 SINAIS = {"agua_escura": "água escura com clorofila alta (padrão tipo Karenia)",
-          "escuma": "material flutuante / escuma na superfície"}
+          "escuma": "material flutuante / escuma na superfície",
+          "noctiluca": "assinatura de Noctiluca (mancha alaranjada)",
+          "clorofila_alta": "clorofila muito alta (dinoflagelado / alta biomassa)"}
+INDICE = {"ndci": "NDCI", "mci": "MCI", "ndni": "NDNI"}
+TRECHO = {"p50": "mediana da zona", "p90": "manchas mais fortes (p90)", "p99": "manchas mais fortes (p99)"}
 
 
 def link_copernicus(zona_props, data, centro):
     lon, lat = centro
-    zoom = 14 if zona_props["tipo"] == "lagoa" else 12
+    zoom = {"lagoa": 14, "baia": 12, "mar": 9}[zona_props["tipo"]]
+    ds = "S3OLCI_CDAS" if zona_props.get("sensor") == "S3" else "S2_L2A_CDAS"
     return (f"https://browser.dataspace.copernicus.eu/?zoom={zoom}&lat={lat:.4f}&lng={lon:.4f}"
-            f"&datasetId=S2_L2A_CDAS&fromTime={data}T00%3A00%3A00.000Z&toTime={data}T23%3A59%3A59.999Z"
+            f"&datasetId={ds}&fromTime={data}T00%3A00%3A00.000Z&toTime={data}T23%3A59%3A59.999Z"
             f"&layerId=1_TRUE_COLOR&dateMode=SINGLE")
 
 
@@ -30,8 +35,8 @@ def enviar(itens):
         extra = "".join(f"<li>{SINAIS[s]}</li>" for s in a["sinais"])
         linhas.append(
             f"<h3>{ROTULO[a['nivel']]} · {p['nome']} · {a['data']}</h3>"
-            f"<ul><li>NDCI ({a['metrica'].split('_')[1]}): <b>{a['valor']:.3f}</b> "
-            f"(normal para a época: {a['base']:.3f}; {a['z']:+.1f} desvios)</li>"
+            f"<ul><li>{INDICE[a['metrica'].split('_')[0]]} – {TRECHO[a['metrica'].split('_')[1]]}: "
+            f"<b>{a['valor']:.4f}</b> (normal para a época: {a['base']:.4f}; {a['z']:+.1f} desvios)</li>"
             f"<li>Área da zona sem nuvem: {a['valid_frac'] * 100:.0f}%</li>{extra}</ul>"
             f"<p><a href='{link_copernicus(p, a['data'], c)}'>Ver a imagem no Copernicus Browser</a></p>")
     if config.PAINEL_URL:
