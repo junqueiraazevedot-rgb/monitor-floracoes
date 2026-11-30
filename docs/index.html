@@ -34,7 +34,7 @@
   .vazio { color:var(--mut); font-size:14px }
   a { color:var(--azul) }
   .periodo { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:16px 16px 0; font-size:14px }
-  .periodo input, .periodo button { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer }
+  .periodo input, .periodo button, .periodo select { font:inherit; padding:4px 8px; border:1px solid var(--line); border-radius:6px; background:#fff; cursor:pointer }
   .periodo button.on { background:#1f6f9a; color:#fff; border-color:#1f6f9a }
 </style>
 </head>
@@ -44,7 +44,9 @@
   <span class="sub">Sentinel-2 (lagoas e baías) e Sentinel-3 (mar) · índices comparados com o normal de cada zona para a época do ano</span>
 </header>
 <div class="card periodo">
-  <b>Período</b>
+  <b>Área</b>
+  <select id="area"><option value="">Todas</option></select>
+  <b style="margin-left:8px">Período</b>
   <input type="date" id="de"> até <input type="date" id="ate">
   <button data-d="30">30 dias</button><button data-d="90">90 dias</button><button data-d="365">1 ano</button><button data-d="0">Tudo (desde 2022)</button>
 </div>
@@ -99,7 +101,7 @@ async function iniciar() {
 
   mapa = L.map("mapa", { scrollWheelZoom: false });
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(mapa);
-  const grupo = L.featureGroup().addTo(mapa);
+  grupo = L.featureGroup().addTo(mapa);
   const elZ = document.getElementById("zonas");
   for (const z of zonas) {
     const teste = EM_TESTE.has(z.id);
@@ -108,13 +110,16 @@ async function iniciar() {
       .bindTooltip(`${z.nome}<br>${teste ? "em teste" : u ? ROT[u.nivel] + " · " + fmt(u.data) : "sem dados"}`).on("click", () => selecionar(z.id));
     lyr.addTo(grupo); camadas[z.id] = lyr;
     const div = document.createElement("div");
-    div.className = "zona"; div.id = "z-" + z.id; div.onclick = () => selecionar(z.id);
+    div.className = "zona"; div.id = "z-" + z.id; div.dataset.area = z.area; div.onclick = () => selecionar(z.id);
     div.innerHTML = `<span class="dot" style="background:${HEX[nivel]}"></span><span class="n">${z.nome}<br><small style="color:var(--mut)">${z.area}</small></span>
       <span class="d">${teste ? `<span class="pill" style="background:${HEX.semdado}">em teste</span>` : u ? `<span class="pill" style="background:${HEX[u.nivel]}">${ROT[u.nivel]}</span><br>${fmt(u.data)}` : "sem dados"}</span>`;
     elZ.appendChild(div);
   }
   mapa.fitBounds(grupo.getBounds(), { padding: [10, 10] });
 
+  const selA = document.getElementById("area");
+  for (const a of [...new Set(zonas.map(z => z.area))]) selA.insertAdjacentHTML("beforeend", `<option>${a}</option>`);
+  selA.onchange = aplicarArea;
   document.querySelectorAll(".periodo button").forEach(b => b.onclick = () => definirPeriodo(+b.dataset.d));
   document.getElementById("de").onchange = document.getElementById("ate").onchange = () => aplicarPeriodo(null);
   definirPeriodo(365, true);
@@ -138,7 +143,8 @@ async function aplicarPeriodo(dias) {
 async function carregarAlertas() {
   const { de, ate } = periodo();
   let alertas = await q("avaliacoes", `select=*&nivel=neq.normal&data=gte.${de}&data=lte.${ate}&order=data.desc`);
-  alertas = alertas.filter(a => !EM_TESTE.has(a.zona));
+  const idsArea = new Set(zonasDaArea().map(z => z.id));
+  alertas = alertas.filter(a => !EM_TESTE.has(a.zona) && idsArea.has(a.zona));
   const elA = document.getElementById("alertas");
   elA.innerHTML = "";
   document.getElementById("titulo-alertas").textContent = `Alertas no período (${alertas.length})`;
@@ -159,9 +165,25 @@ const IND_MAR = {
   trico: { rot: "Trichodesmium (km² com escuma)", campos: ["trico_km2"], cor: ["#2f9e75"] },
   coco:  { rot: "Cocolitoforídeo (km² turquesa)", campos: ["coco_km2"], cor: ["#3bb0c9"] },
 };
-let zonaAtual = null, indMar = "mci";
+let zonaAtual = null, indMar = "mci", grupo = null;
+const areaSel = () => document.getElementById("area").value;
+function zonasDaArea() { return zonas.filter(z => !areaSel() || z.area === areaSel()); }
+async function aplicarArea() {
+  const ids = new Set(zonasDaArea().map(z => z.id));
+  document.querySelectorAll(".zona").forEach(e => e.style.display = ids.has(e.id.slice(2)) ? "" : "none");
+  for (const z of zonas) {
+    const lyr = camadas[z.id];
+    if (ids.has(z.id)) { if (!grupo.hasLayer(lyr)) grupo.addLayer(lyr); } else if (grupo.hasLayer(lyr)) grupo.removeLayer(lyr);
+  }
+  if (grupo.getLayers().length) mapa.fitBounds(grupo.getBounds(), { padding: [10, 10] });
+  const alertas = await carregarAlertas();
+  if (!ids.has(zonaAtual)) {
+    const prox = (alertas[0] && alertas[0].zona) || [...ids][0];
+    if (prox) selecionar(prox, null, true);
+  }
+}
 
-async function selecionar(id, ind) {
+async function selecionar(id, ind, semZoom) {
   if (ind) indMar = ind;
   zonaAtual = id;
   document.querySelectorAll(".zona").forEach(e => e.classList.toggle("sel", e.id === "z-" + id));
@@ -194,7 +216,7 @@ async function selecionar(id, ind) {
         const k = casas(a.metrica);
         return `${ROT[a.nivel]} · ${IND(a.metrica)}: ${a.valor.toFixed(k)}` + (a.base != null ? ` (normal ${a.base.toFixed(k)}, ${a.z.toFixed(1)} desvios)` : " (limite fixo)"); } } } } }
   });
-  mapa.fitBounds(camadas[id].getBounds(), { maxZoom: mar ? 9 : 13, padding: [20, 20] });
+  if (!semZoom) mapa.fitBounds(camadas[id].getBounds(), { maxZoom: mar ? 9 : 13, padding: [20, 20] });
 }
 
 iniciar().catch(e => { document.querySelector("main").innerHTML = `<div class="card">Erro ao carregar dados: ${e.message}<br>Confira o arquivo config.js.</div>`; });
