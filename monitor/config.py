@@ -68,3 +68,6 @@ ESCURA_FATOR_R665 = 0.80     # mar: vermelho < 80% do normal junto com MCI alto 
 def zonas():
     fc = json.loads(ZONAS_GEOJSON.read_text())
     return fc["features"]
+
+# Zonas ainda em calibração: são avaliadas e aparecem no painel, mas não mandam e-mail.
+ZONAS_EM_TESTE = {"conceicao_cima", "conceicao_canal", "conceicao_dentro"}

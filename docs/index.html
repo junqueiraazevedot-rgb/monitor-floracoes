@@ -58,6 +58,8 @@
 const COR = { normal: "var(--normal)", atencao: "var(--atencao)", alerta: "var(--alerta)" };
 const HEX = { normal: "#2f9e75", atencao: "#e0a21a", alerta: "#d1432f", semdado: "#9aa5a8" };
 const ROT = { normal: "normal", atencao: "atenção", alerta: "alerta" };
+// zonas ainda em calibração: aparecem no mapa, mas não entram na lista de alertas
+const EM_TESTE = new Set(["conceicao_cima", "conceicao_canal", "conceicao_dentro"]);
 const SIN = { agua_escura: "água escura (tipo Karenia)", escuma: "escuma", noctiluca: "Noctiluca", clorofila_alta: "clorofila muito alta", limite_fixo: "acima do limite fixo" };
 const IND = m => ({ ndci: "NDCI", mci: "MCI", ndni: "NDNI" })[m.split("_")[0]] + " " + m.split("_")[1];
 const casas = m => m.startsWith("mci") ? 4 : 3;
@@ -76,25 +78,27 @@ let mapa, camadas = {}, grafico, zonas = [], ultimas = {};
 async function iniciar() {
   zonas = await q("zonas", "select=*&order=area,nome");
   const desde = new Date(Date.now() - 90 * 864e5).toISOString().slice(0, 10);
-  const [ult, alertas] = await Promise.all([
+  let [ult, alertas] = await Promise.all([
     q("avaliacoes", "select=*&order=data.desc&limit=400"),
     q("avaliacoes", `select=*&nivel=neq.normal&data=gte.${desde}&order=data.desc`)
   ]);
   for (const a of ult) if (!ultimas[a.zona]) ultimas[a.zona] = a;
+  alertas = alertas.filter(a => !EM_TESTE.has(a.zona));
 
   mapa = L.map("mapa", { scrollWheelZoom: false });
   L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap" }).addTo(mapa);
   const grupo = L.featureGroup().addTo(mapa);
   const elZ = document.getElementById("zonas");
   for (const z of zonas) {
-    const u = ultimas[z.id], nivel = u ? u.nivel : "semdado";
+    const teste = EM_TESTE.has(z.id);
+    const u = ultimas[z.id], nivel = teste ? "semdado" : (u ? u.nivel : "semdado");
     const lyr = L.geoJSON(z.geom, { style: { color: HEX[nivel], weight: 2, fillOpacity: .35 } })
-      .bindTooltip(`${z.nome}<br>${u ? ROT[u.nivel] + " · " + fmt(u.data) : "sem dados"}`).on("click", () => selecionar(z.id));
+      .bindTooltip(`${z.nome}<br>${teste ? "em teste" : u ? ROT[u.nivel] + " · " + fmt(u.data) : "sem dados"}`).on("click", () => selecionar(z.id));
     lyr.addTo(grupo); camadas[z.id] = lyr;
     const div = document.createElement("div");
     div.className = "zona"; div.id = "z-" + z.id; div.onclick = () => selecionar(z.id);
     div.innerHTML = `<span class="dot" style="background:${HEX[nivel]}"></span><span class="n">${z.nome}<br><small style="color:var(--mut)">${z.area}</small></span>
-      <span class="d">${u ? `<span class="pill" style="background:${HEX[u.nivel]}">${ROT[u.nivel]}</span><br>${fmt(u.data)}` : "sem dados"}</span>`;
+      <span class="d">${teste ? `<span class="pill" style="background:${HEX.semdado}">em teste</span>` : u ? `<span class="pill" style="background:${HEX[u.nivel]}">${ROT[u.nivel]}</span><br>${fmt(u.data)}` : "sem dados"}</span>`;
     elZ.appendChild(div);
   }
   mapa.fitBounds(grupo.getBounds(), { padding: [10, 10] });
