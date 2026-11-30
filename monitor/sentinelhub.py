@@ -112,16 +112,26 @@ class Cliente:
             },
             "calculations": {"default": {"statistics": {"default": {"percentiles": {"k": pct}}}}},
         }
+        ultimo = ""
         for tentativa in range(4):
-            r = requests.post(STATS_URL, json=body, timeout=300,
-                              headers={"Authorization": f"Bearer {self.token()}"})
-            if r.status_code == 429:
+            try:
+                r = requests.post(STATS_URL, json=body, timeout=300,
+                                  headers={"Authorization": f"Bearer {self.token()}"})
+            except requests.RequestException as e:
+                ultimo = str(e); time.sleep(10 * (tentativa + 1)); continue
+            if r.status_code == 429 or r.status_code >= 500:   # limite ou falha temporária do servidor
+                ultimo = f"{r.status_code}: {r.text[:300]}"
                 time.sleep(15 * (tentativa + 1))
                 continue
             if r.status_code >= 400:
                 raise RuntimeError(f"Statistical API {r.status_code}: {r.text[:500]}")
             return parse_resposta(r.json()) if sensor == "S2" else parse_resposta_s3(r.json())
-        raise RuntimeError("Statistical API: limite de requisições excedido")
+        # pedido grande demais para o servidor: divide o período ao meio e tenta de novo
+        if (fim - inicio).days >= 8:
+            meio = inicio + (fim - inicio) / 2
+            return (self.estatisticas(geometria_wgs84, inicio, meio, sensor)
+                    + self.estatisticas(geometria_wgs84, meio + dt.timedelta(days=1), fim, sensor))
+        raise RuntimeError(f"Statistical API falhou em {inicio}..{fim}: {ultimo}")
 
 
 def _stats(outputs, nome):

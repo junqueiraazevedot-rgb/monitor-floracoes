@@ -19,14 +19,25 @@ def publicar_zonas():
     print(f"{len(linhas)} zonas publicadas")
 
 
-def coletar(inicio: dt.date, fim: dt.date):
+def coletar(inicio: dt.date, fim: dt.date, tipos=None):
     cli = sentinelhub.Cliente()
+    falhas = []
     for z in config.zonas():
         zid = z["properties"]["id"]
+        if tipos and z["properties"]["tipo"] not in tipos:
+            continue
+        sensor = z["properties"].get("sensor", "S2")
+        passo = 182 if sensor == "S2" else 45      # Sentinel-3 é diário e pesado: blocos menores
         a = inicio
-        while a <= fim:                       # em blocos de 6 meses
-            b = min(fim, a + dt.timedelta(days=182))
-            linhas = cli.estatisticas(z["geometry"], a, b, z["properties"].get("sensor", "S2"))
+        while a <= fim:
+            b = min(fim, a + dt.timedelta(days=passo))
+            try:
+                linhas = cli.estatisticas(z["geometry"], a, b, sensor)
+            except RuntimeError as e:
+                print(f"{zid}: {a}..{b} FALHOU ({e}) — segue para o próximo período")
+                falhas.append((zid, a, b))
+                a = b + dt.timedelta(days=1)
+                continue
             for l in linhas:
                 l["zona"] = zid
             if linhas:
@@ -35,6 +46,9 @@ def coletar(inicio: dt.date, fim: dt.date):
             store.upsert("observacoes", linhas, "zona,data,sensor")
             print(f"{zid}: {a}..{b} -> {len(linhas)} imagens")
             a = b + dt.timedelta(days=1)
+    if falhas:
+        print(f"{len(falhas)} períodos falharam; rode de novo depois para completar.")
+    return falhas
 
 
 def avaliar(desde: dt.date | None = None, notificar=False):
@@ -71,6 +85,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("diario"); d.add_argument("--dias", type=int, default=10)
     h = sub.add_parser("historico"); h.add_argument("inicio", nargs="?", default=config.HISTORICO_INICIO); h.add_argument("fim", nargs="?")
+    h.add_argument("--tipos", default="", help="ex.: mar  ou  lagoa,baia (vazio = todos)")
     sub.add_parser("avaliar")
     sub.add_parser("zonas")
     a = ap.parse_args()
@@ -81,7 +96,8 @@ def main():
         avaliar(desde=ini, notificar=True)
     elif a.cmd == "historico":
         publicar_zonas()
-        coletar(dt.date.fromisoformat(a.inicio), dt.date.fromisoformat(a.fim) if a.fim else hoje)
+        coletar(dt.date.fromisoformat(a.inicio), dt.date.fromisoformat(a.fim) if a.fim else hoje,
+                [t for t in a.tipos.split(",") if t] or None)
         avaliar()
     elif a.cmd == "zonas":
         publicar_zonas()

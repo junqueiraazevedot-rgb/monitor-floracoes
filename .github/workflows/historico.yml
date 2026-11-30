@@ -7,6 +7,10 @@ on:
         description: "Data inicial (AAAA-MM-DD)"
         default: "2022-01-01"
         required: true
+      tipos:
+        description: "Quais zonas (vazio = todas; mar = só o mar; lagoa,baia = só lagoas e baías)"
+        default: ""
+        required: false
 
 jobs:
   historico:
@@ -18,7 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python -m monitor.run historico ${{ inputs.inicio }}
+      - run: python -m monitor.run historico ${{ inputs.inicio }} --tipos "${{ inputs.tipos }}"
         env:
           CDSE_CLIENT_ID: ${{ secrets.CDSE_CLIENT_ID }}
           CDSE_CLIENT_SECRET: ${{ secrets.CDSE_CLIENT_SECRET }}
