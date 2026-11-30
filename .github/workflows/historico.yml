@@ -11,6 +11,14 @@ on:
         description: "Quais zonas (vazio = todas; mar = só o mar; lagoa,baia = só lagoas e baías)"
         default: ""
         required: false
+      zonas:
+        description: "Só estas zonas (ids separados por vírgula; vazio = todas)"
+        default: ""
+        required: false
+      leve:
+        description: "Sentinel-3 a 600 m (gasta 4x menos cota do Copernicus)"
+        type: boolean
+        default: true
 
 jobs:
   historico:
@@ -22,7 +30,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python -m monitor.run historico ${{ inputs.inicio }} --tipos "${{ inputs.tipos }}"
+      - run: python -m monitor.run historico ${{ inputs.inicio }} --tipos "${{ inputs.tipos }}" --zonas "${{ inputs.zonas }}" ${{ inputs.leve && '--leve' || '' }}
         env:
           CDSE_CLIENT_ID: ${{ secrets.CDSE_CLIENT_ID }}
           CDSE_CLIENT_SECRET: ${{ secrets.CDSE_CLIENT_SECRET }}

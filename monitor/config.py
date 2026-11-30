@@ -47,7 +47,9 @@ LIMIARES = {
     #  ndni_* -> Noctiluca vermelha
     #  meso_*  -> Mesodinium rubrum (água vermelho-escura)
     #  trico_km2 -> área com escuma tipo Trichodesmium (km²); coco_km2 -> área com cocolitoforídeo (km²)
-    "mar":   {"metricas": ["mci_p99", "mci_p90", "ndni_p99", "meso_p99", "trico_km2", "coco_km2"],
+    # meso_p99 e coco_km2 continuam sendo coletados, mas saíram da avaliação: no PR acenderam
+    # em ~15% dos dias (névoa/aerossol confunde o sinal no topo da atmosfera). Recalibrar antes de voltar.
+    "mar":   {"metricas": ["mci_p99", "mci_p90", "ndni_p99", "trico_km2"],
               "atencao": {"z": 2.5, "delta": {"mci": 0.002, "ndni": 0.05, "meso": 0.05, "trico": 20, "coco": 50}},
               "alerta":  {"z": 3.5, "delta": {"mci": 0.004, "ndni": 0.10, "meso": 0.10, "trico": 60, "coco": 200}}},
 }

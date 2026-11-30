@@ -11,6 +11,10 @@ from shapely import transform as shp_transform
 from . import config
 
 TOKEN_URL = "https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token"
+class CotaEsgotada(RuntimeError):
+    pass
+
+
 STATS_URL = "https://sh.dataspace.copernicus.eu/api/v1/statistics"
 UTM22S = "http://www.opengis.net/def/crs/EPSG/0/32722"
 
@@ -102,12 +106,12 @@ class Cliente:
         self._token, self._exp = j["access_token"], time.time() + j.get("expires_in", 600)
         return self._token
 
-    def estatisticas(self, geometria_wgs84, inicio: dt.date, fim: dt.date, sensor="S2"):
+    def estatisticas(self, geometria_wgs84, inicio: dt.date, fim: dt.date, sensor="S2", res_s3=300):
         """Retorna lista de dicts (uma linha por data com imagem) para a geometria."""
         geom = shp_transform(shape(geometria_wgs84), _para_utm)
         if sensor == "S3":
             dados = [{"type": "sentinel-3-olci", "dataFilter": {"mosaickingOrder": "mostRecent"}}]
-            script, res, pct = EVALSCRIPT_S3, 300, [50, 90, 99]
+            script, res, pct = EVALSCRIPT_S3, res_s3, [50, 90, 99]
         else:
             dados = [{"type": "sentinel-2-l2a",
                       "dataFilter": {"maxCloudCoverage": 90, "mosaickingOrder": "leastCC"}}]
@@ -136,14 +140,16 @@ class Cliente:
                 ultimo = f"{r.status_code}: {r.text[:300]}"
                 time.sleep(15 * (tentativa + 1))
                 continue
+            if r.status_code == 403 and "INSUFFICIENT" in r.text:
+                raise CotaEsgotada("cota mensal do Copernicus esgotada (renova no dia 1º)")
             if r.status_code >= 400:
                 raise RuntimeError(f"Statistical API {r.status_code}: {r.text[:500]}")
-            return parse_resposta(r.json()) if sensor == "S2" else parse_resposta_s3(r.json())
+            return parse_resposta(r.json()) if sensor == "S2" else parse_resposta_s3(r.json(), res)
         # pedido grande demais para o servidor: divide o período ao meio e tenta de novo
         if (fim - inicio).days >= 8:
             meio = inicio + (fim - inicio) / 2
-            return (self.estatisticas(geometria_wgs84, inicio, meio, sensor)
-                    + self.estatisticas(geometria_wgs84, meio + dt.timedelta(days=1), fim, sensor))
+            return (self.estatisticas(geometria_wgs84, inicio, meio, sensor, res_s3)
+                    + self.estatisticas(geometria_wgs84, meio + dt.timedelta(days=1), fim, sensor, res_s3))
         raise RuntimeError(f"Statistical API falhou em {inicio}..{fim}: {ultimo}")
 
 
@@ -184,7 +190,8 @@ def parse_resposta(j):
     return linhas
 
 
-def parse_resposta_s3(j):
+def parse_resposta_s3(j, res=300):
+    PIXEL_KM2 = (res / 1000) ** 2
     linhas = []
     for item in j.get("data", []):
         if item.get("error"):
@@ -206,7 +213,7 @@ def parse_resposta_s3(j):
             "r665_p50": pr.get("50.0"),
             "meso_p99": ((meso or {}).get("percentiles") or {}).get("99.0"),
             # área (km²) com sinal: fração dos pixels válidos × pixels válidos × 0,09 km² (pixel de 300 m)
-            "trico_km2": round((trico or {}).get("mean", 0) * validos * 0.09, 2) if trico else None,
-            "coco_km2": round((coco or {}).get("mean", 0) * validos * 0.09, 2) if coco else None,
+            "trico_km2": round((trico or {}).get("mean", 0) * validos * PIXEL_KM2, 2) if trico else None,
+            "coco_km2": round((coco or {}).get("mean", 0) * validos * PIXEL_KM2, 2) if coco else None,
         })
     return linhas

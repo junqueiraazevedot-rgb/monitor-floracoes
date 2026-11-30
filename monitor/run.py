@@ -19,12 +19,14 @@ def publicar_zonas():
     print(f"{len(linhas)} zonas publicadas")
 
 
-def coletar(inicio: dt.date, fim: dt.date, tipos=None):
+def coletar(inicio: dt.date, fim: dt.date, tipos=None, zonas_ids=None, res_s3=300):
     cli = sentinelhub.Cliente()
     falhas = []
     for z in config.zonas():
         zid = z["properties"]["id"]
         if tipos and z["properties"]["tipo"] not in tipos:
+            continue
+        if zonas_ids and zid not in zonas_ids:
             continue
         sensor = z["properties"].get("sensor", "S2")
         passo = 182 if sensor == "S2" else 45      # Sentinel-3 é diário e pesado: blocos menores
@@ -32,7 +34,11 @@ def coletar(inicio: dt.date, fim: dt.date, tipos=None):
         while a <= fim:
             b = min(fim, a + dt.timedelta(days=passo))
             try:
-                linhas = cli.estatisticas(z["geometry"], a, b, sensor)
+                linhas = cli.estatisticas(z["geometry"], a, b, sensor, res_s3)
+            except sentinelhub.CotaEsgotada as e:
+                print(f"PARANDO A COLETA: {e}")
+                falhas.append((zid, a, fim))
+                return falhas
             except RuntimeError as e:
                 print(f"{zid}: {a}..{b} FALHOU ({e}) — segue para o próximo período")
                 falhas.append((zid, a, b))
@@ -84,9 +90,11 @@ def avaliar(desde: dt.date | None = None, notificar=False):
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    d = sub.add_parser("diario"); d.add_argument("--dias", type=int, default=10)
+    d = sub.add_parser("diario"); d.add_argument("--dias", type=int, default=5)
     h = sub.add_parser("historico"); h.add_argument("inicio", nargs="?", default=config.HISTORICO_INICIO); h.add_argument("fim", nargs="?")
     h.add_argument("--tipos", default="", help="ex.: mar  ou  lagoa,baia (vazio = todos)")
+    h.add_argument("--zonas", default="", help="ids separados por vírgula (vazio = todas)")
+    h.add_argument("--leve", action="store_true", help="Sentinel-3 a 600 m: gasta 4x menos cota (para o histórico)")
     sub.add_parser("avaliar")
     sub.add_parser("zonas")
     a = ap.parse_args()
@@ -98,7 +106,8 @@ def main():
     elif a.cmd == "historico":
         publicar_zonas()
         coletar(dt.date.fromisoformat(a.inicio), dt.date.fromisoformat(a.fim) if a.fim else hoje,
-                [t for t in a.tipos.split(",") if t] or None)
+                [t for t in a.tipos.split(",") if t] or None, [z for z in a.zonas.split(",") if z] or None,
+                600 if a.leve else 300)
         avaliar()
     elif a.cmd == "zonas":
         publicar_zonas()
