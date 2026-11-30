@@ -10,9 +10,14 @@ SINAIS = {"agua_escura": "água escura com clorofila alta (padrão tipo Karenia)
           "escuma": "material flutuante / escuma na superfície",
           "noctiluca": "assinatura de Noctiluca (mancha alaranjada)",
           "clorofila_alta": "clorofila muito alta (dinoflagelado / alta biomassa)",
-          "limite_fixo": "acima do limite fixo de clorofila da zona"}
-INDICE = {"ndci": "NDCI", "mci": "MCI", "ndni": "NDNI"}
-TRECHO = {"p50": "mediana da zona", "p90": "manchas mais fortes (p90)", "p99": "manchas mais fortes (p99)"}
+          "limite_fixo": "acima do limite fixo de clorofila da zona",
+          "mesodinium": "água vermelho-escura (padrão tipo Mesodinium rubrum)",
+          "trichodesmium": "escuma na superfície sem turbidez (padrão tipo Trichodesmium)",
+          "cocolitoforideo": "água turquesa leitosa (padrão de cocolitoforídeo)"}
+INDICE = {"ndci": "NDCI", "mci": "MCI", "ndni": "NDNI", "meso": "Índice Mesodinium",
+          "trico": "Área com escuma", "coco": "Área com cocolitoforídeo"}
+TRECHO = {"p50": "mediana da zona", "p90": "manchas mais fortes (p90)", "p99": "manchas mais fortes (p99)",
+          "km2": "km² no setor"}
 
 
 def link_copernicus(zona_props, data, centro):
@@ -34,11 +39,12 @@ def enviar(itens):
     linhas = ["<h2>Monitor de florações por satélite</h2>"]
     for p, a, c in itens:
         extra = "".join(f"<li>{SINAIS[s]}</li>" for s in a["sinais"])
+        fm = ".0f" if a["metrica"].endswith("km2") else ".4f"
         linhas.append(
             f"<h3>{ROTULO[a['nivel']]} · {p['nome']} · {a['data']}</h3>"
             f"<ul><li>{INDICE[a['metrica'].split('_')[0]]} – {TRECHO[a['metrica'].split('_')[1]]}: "
-            f"<b>{a['valor']:.4f}</b> "
-            + (f"(normal para a época: {a['base']:.4f}; {a['z']:+.1f} desvios)" if a.get('base') is not None
+            f"<b>{a['valor']:{fm}}</b> "
+            + (f"(normal para a época: {a['base']:{fm}}; {a['z']:+.1f} desvios)" if a.get('base') is not None
                else "(acima do limite fixo)") + "</li>"
             f"<li>Área da zona sem nuvem: {a['valid_frac'] * 100:.0f}%</li>{extra}</ul>"
             f"<p><a href='{link_copernicus(p, a['data'], c)}'>Ver a imagem no Copernicus Browser</a></p>")

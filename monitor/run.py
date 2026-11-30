@@ -63,7 +63,8 @@ def avaliar(desde: dt.date | None = None, notificar=False):
         linhas = []
         for r in res:
             antigo = ja.get(str(r["data"]))
-            enviar = notificar and p["id"] not in config.ZONAS_EM_TESTE and r["nivel"] != "normal" and not (antigo and antigo.get("notificado"))
+            enviar = (notificar and p["id"] not in config.ZONAS_EM_TESTE and r["nivel"] != "normal"
+                      and r["metrica"].split("_")[0] not in config.FAMILIAS_EM_TESTE) and not (antigo and antigo.get("notificado"))
             linhas.append({"zona": p["id"], "data": str(r["data"]), "metrica": r["metrica"],
                            "valor": r["valor"], "base": r["base"], "spread": r["spread"],
                            "n_base": r["n_base"], "z": round(r["z"], 2), "delta": r["delta"],

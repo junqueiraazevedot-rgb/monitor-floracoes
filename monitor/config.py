@@ -45,9 +45,11 @@ LIMIARES = {
     # Mar aberto (Sentinel-3): olha as manchas mais fortes de cada setor.
     #  mci_*  -> dinoflagelado / alta biomassa com clorofila (unidades de reflectância TOA)
     #  ndni_* -> Noctiluca vermelha
-    "mar":   {"metricas": ["mci_p99", "mci_p90", "ndni_p99"],
-              "atencao": {"z": 2.5, "delta": {"mci": 0.002, "ndni": 0.05}},
-              "alerta":  {"z": 3.5, "delta": {"mci": 0.004, "ndni": 0.10}}},
+    #  meso_*  -> Mesodinium rubrum (água vermelho-escura)
+    #  trico_km2 -> área com escuma tipo Trichodesmium (km²); coco_km2 -> área com cocolitoforídeo (km²)
+    "mar":   {"metricas": ["mci_p99", "mci_p90", "ndni_p99", "meso_p99", "trico_km2", "coco_km2"],
+              "atencao": {"z": 2.5, "delta": {"mci": 0.002, "ndni": 0.05, "meso": 0.05, "trico": 20, "coco": 50}},
+              "alerta":  {"z": 3.5, "delta": {"mci": 0.004, "ndni": 0.10, "meso": 0.10, "trico": 60, "coco": 200}}},
 }
 
 # Mínimo de cobertura sem nuvem por tipo de zona (setores do mar são grandes: 25% já é muita área)
@@ -71,3 +73,5 @@ def zonas():
 
 # Zonas ainda em calibração: são avaliadas e aparecem no painel, mas não mandam e-mail.
 ZONAS_EM_TESTE = {"conceicao_cima", "conceicao_canal", "conceicao_dentro"}
+# Indicadores novos, ainda sem calibração com eventos conhecidos: aparecem no painel, mas sozinhos não mandam e-mail.
+FAMILIAS_EM_TESTE = {"meso", "trico", "coco"}

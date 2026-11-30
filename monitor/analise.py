@@ -11,7 +11,8 @@ import statistics
 from . import config
 
 NIVEIS = ["normal", "atencao", "alerta"]
-SPREAD_MIN = {"ndci": config.SPREAD_MIN, "mci": 0.0005, "ndni": 0.015, "b04": 0.002, "r665": 0.002}
+SPREAD_MIN = {"ndci": config.SPREAD_MIN, "mci": 0.0005, "ndni": 0.015, "b04": 0.002, "r665": 0.002,
+              "meso": 0.02, "trico": 5.0, "coco": 10.0}
 
 
 def _familia(metrica):
@@ -107,6 +108,12 @@ def avaliar(obs, tipo_zona: str, zona_id: str | None = None):
             sinais.append("noctiluca")                 # mar: assinatura de Noctiluca vermelha
         if "mci" in acima:
             sinais.append("clorofila_alta")            # mar: dinoflagelado / alta biomassa
+        if "meso" in acima:
+            sinais.append("mesodinium")                # mar: água vermelho-escura
+        if "trico" in acima:
+            sinais.append("trichodesmium")             # mar: escuma de cianobactéria
+        if "coco" in acima:
+            sinais.append("cocolitoforideo")           # mar: água turquesa leitosa
         # "água preta" tipo Karenia: clorofila alta + vermelho bem abaixo do normal
         for campo, fator in (("b04_p50", config.ESCURA_FATOR_B04), ("r665_p50", config.ESCURA_FATOR_R665)):
             if acima & {"ndci", "mci"} and o.get(campo) is not None:

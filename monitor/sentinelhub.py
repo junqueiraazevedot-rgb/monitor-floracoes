@@ -46,22 +46,35 @@ function evaluatePixel(s) {
 EVALSCRIPT_S3 = """//VERSION=3
 function setup() {
   return {
-    input: [{bands: ["B04","B06","B08","B10","B11","B12","B17","B21","dataMask"]}],
+    input: [{bands: ["B04","B05","B06","B07","B08","B10","B11","B12","B17","B21","dataMask"]}],
     output: [
       {id: "mci",  bands: 1, sampleType: "FLOAT32"},
       {id: "ndni", bands: 1, sampleType: "FLOAT32"},
       {id: "r665", bands: 1, sampleType: "FLOAT32"},
+      {id: "meso", bands: 1, sampleType: "FLOAT32"},
+      {id: "trico", bands: 1, sampleType: "FLOAT32"},
+      {id: "coco", bands: 1, sampleType: "FLOAT32"},
       {id: "dataMask", bands: 1}
     ]
   };
 }
 function evaluatePixel(s) {
   var ndwi = (s.B06 - s.B17) / (s.B06 + s.B17);
-  var nuvem = s.B21 > 0.06 || s.B04 > 0.22;           // nuvem / reflexo forte
-  var ok = s.dataMask == 1 && ndwi > 0.1 && !nuvem;
   var mci = s.B11 - s.B10 - (s.B12 - s.B10) * (708.75 - 681.25) / (753.75 - 681.25);
-  var ndni = (s.B11 - s.B04) / (s.B11 + s.B04);        // Noctiluca vermelha (análogo ao NDNI do S2)
-  return {mci: [mci], ndni: [ndni], r665: [s.B08], dataMask: [ok ? 1 : 0]};
+  var fai = s.B17 - (s.B08 + (s.B21 - s.B08) * (865 - 665) / (1020 - 665));
+  var ndti = (s.B08 - s.B06) / (s.B08 + s.B06);           // turbidez (sedimento) 665 x 560
+  var nuvem = s.B21 > 0.06 || s.B04 > 0.22;               // nuvem / reflexo forte
+  // escuma de Trichodesmium: sobe o infravermelho, por isso não exige NDWI de água
+  var escuma = !nuvem && s.B04 < 0.15 && (fai > 0.006 || mci > 0.004) && ndti < 0.05;
+  var agua = ndwi > 0.1 || escuma;
+  var ok = s.dataMask == 1 && agua && !nuvem;
+  var ndni = (s.B11 - s.B04) / (s.B11 + s.B04);           // Noctiluca vermelha
+  // Mesodinium (água vermelho-escura): vermelho acima do verde onde há biomassa
+  var meso = mci > 0.001 ? (s.B07 - s.B06) / (s.B07 + s.B06) : -1;
+  // cocolitoforídeo: água clara e brilhante no azul-verde, sem puxar para o vermelho (sedimento)
+  var coco = (s.B05 > 0.10 && s.B08 / s.B05 < 0.5 && s.B21 < 0.04) ? 1 : 0;
+  return {mci: [mci], ndni: [ndni], r665: [s.B08], meso: [meso],
+          trico: [escuma ? 1 : 0], coco: [coco], dataMask: [ok ? 1 : 0]};
 }
 """
 
@@ -178,6 +191,7 @@ def parse_resposta_s3(j):
             continue
         out = item.get("outputs", {})
         mci, ndni, r665 = _stats(out, "mci"), _stats(out, "ndni"), _stats(out, "r665")
+        meso, trico, coco = _stats(out, "meso"), _stats(out, "trico"), _stats(out, "coco")
         if not mci or not mci.get("sampleCount"):
             continue
         n, validos = mci["sampleCount"], mci["sampleCount"] - mci.get("noDataCount", 0)
@@ -190,5 +204,9 @@ def parse_resposta_s3(j):
             "mci_p50": pm.get("50.0"), "mci_p90": pm.get("90.0"), "mci_p99": pm.get("99.0"),
             "ndni_p90": pn.get("90.0"), "ndni_p99": pn.get("99.0"),
             "r665_p50": pr.get("50.0"),
+            "meso_p99": ((meso or {}).get("percentiles") or {}).get("99.0"),
+            # área (km²) com sinal: fração dos pixels válidos × pixels válidos × 0,09 km² (pixel de 300 m)
+            "trico_km2": round((trico or {}).get("mean", 0) * validos * 0.09, 2) if trico else None,
+            "coco_km2": round((coco or {}).get("mean", 0) * validos * 0.09, 2) if coco else None,
         })
     return linhas
