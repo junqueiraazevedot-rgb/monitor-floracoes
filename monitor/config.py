@@ -51,7 +51,13 @@ LIMIARES = {
 }
 
 # Mínimo de cobertura sem nuvem por tipo de zona (setores do mar são grandes: 25% já é muita área)
-MIN_VALID_POR_TIPO = {"lagoa": 0.40, "baia": 0.40, "mar": 0.25}
+# Fração mínima visível, RELATIVA ao máximo que a zona costuma ter (p95 do valid_frac da zona):
+# algumas zonas nunca passam de ~49% de pixels "válidos" por causa da grade/borda.
+MIN_VALID_POR_TIPO = {"lagoa": 0.50, "baia": 0.50, "mar": 0.30}
+
+# Limites fixos (independem da linha de base). Evitam que anos ruins seguidos "normalizem" a floração.
+# Esteves, calibrado com eventos relatados: set/2024, nov/2024, jun/2026, out/2026, nov/2026.
+LIMIAR_ABSOLUTO = {"esteves": {"ndci_p50": {"atencao": 0.035, "alerta": 0.05}}}
 
 # Assinaturas extras
 ESCURA_FATOR_B04 = 0.70      # "água preta" (Karenia): vermelho < 70% da base junto com NDCI alto

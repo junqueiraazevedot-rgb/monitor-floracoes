@@ -56,7 +56,7 @@ def avaliar(desde: dt.date | None = None, notificar=False):
     for z in config.zonas():
         p = z["properties"]
         obs = store.observacoes(p["id"])
-        res = analise.avaliar(obs, p["tipo"])
+        res = analise.avaliar(obs, p["tipo"], p["id"])
         if desde:
             res = [r for r in res if r["data"] >= desde]
         ja = store.avaliacoes_existentes(p["id"], desde or dt.date(2000, 1, 1))

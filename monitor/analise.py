@@ -57,10 +57,14 @@ def _nivel(valor, med, spread, lim, metrica):
     return nivel, z, delta
 
 
-def avaliar(obs, tipo_zona: str):
+def avaliar(obs, tipo_zona: str, zona_id: str | None = None):
     """Avalia todas as observações de UMA zona. Retorna uma linha de avaliação por data válida."""
     lim = config.LIMIARES[tipo_zona]
-    min_valid = config.MIN_VALID_POR_TIPO.get(tipo_zona, config.MIN_VALID_FRAC)
+    absol = config.LIMIAR_ABSOLUTO.get(zona_id, {})
+    vfs = sorted(o["valid_frac"] for o in obs if o.get("valid_frac") is not None)
+    vmax = vfs[int(0.95 * (len(vfs) - 1))] if vfs else 1.0
+    vmax = vmax if vmax > 0 else 1.0
+    min_valid = config.MIN_VALID_POR_TIPO.get(tipo_zona, config.MIN_VALID_FRAC) * vmax
     saida = []
     for o in sorted(obs, key=lambda x: x["data"]):
         if o["valid_frac"] < min_valid:
@@ -76,12 +80,29 @@ def avaliar(obs, tipo_zona: str):
             nivel, z, delta = _nivel(o[m], med, spread, lim, m)
             cands.append({"metrica": m, "valor": o[m], "base": med, "spread": spread, "n_base": n,
                           "z": z, "delta": delta, "nivel": nivel})
+        # limite fixo: sobe o nível mesmo se a linha de base estiver "contaminada" por anos ruins
+        fixo = False
+        for m, niv in absol.items():
+            v = o.get(m)
+            if v is None:
+                continue
+            n_abs = "alerta" if v >= niv["alerta"] else "atencao" if v >= niv["atencao"] else "normal"
+            if n_abs == "normal":
+                continue
+            c = next((c for c in cands if c["metrica"] == m), None)
+            if c is None:
+                c = {"metrica": m, "valor": v, "base": None, "spread": None, "n_base": 0,
+                     "z": 0.0, "delta": None, "nivel": "normal"}
+                cands.append(c)
+            if NIVEIS.index(n_abs) > NIVEIS.index(c["nivel"]):
+                c["nivel"] = n_abs
+                fixo = True
         if not cands:
             continue
         melhor = max(cands, key=lambda c: (NIVEIS.index(c["nivel"]), c["z"]))
         acima = {_familia(c["metrica"]) for c in cands if c["nivel"] != "normal"}
 
-        sinais = []
+        sinais = ["limite_fixo"] if fixo else []
         if "ndni" in acima:
             sinais.append("noctiluca")                 # mar: assinatura de Noctiluca vermelha
         if "mci" in acima:

@@ -58,7 +58,7 @@
 const COR = { normal: "var(--normal)", atencao: "var(--atencao)", alerta: "var(--alerta)" };
 const HEX = { normal: "#2f9e75", atencao: "#e0a21a", alerta: "#d1432f", semdado: "#9aa5a8" };
 const ROT = { normal: "normal", atencao: "atenção", alerta: "alerta" };
-const SIN = { agua_escura: "água escura (tipo Karenia)", escuma: "escuma", noctiluca: "Noctiluca", clorofila_alta: "clorofila muito alta" };
+const SIN = { agua_escura: "água escura (tipo Karenia)", escuma: "escuma", noctiluca: "Noctiluca", clorofila_alta: "clorofila muito alta", limite_fixo: "acima do limite fixo" };
 const IND = m => ({ ndci: "NDCI", mci: "MCI", ndni: "NDNI" })[m.split("_")[0]] + " " + m.split("_")[1];
 const casas = m => m.startsWith("mci") ? 4 : 3;
 
@@ -105,7 +105,7 @@ async function iniciar() {
     const z = zonas.find(x => x.id === a.zona);
     const s = (a.sinais || []).map(x => SIN[x]).filter(Boolean).join(", ");
     elA.insertAdjacentHTML("beforeend", `<div><span class="pill" style="background:${HEX[a.nivel]}">${ROT[a.nivel]}</span>
-      <b>${z ? z.nome : a.zona}</b> · ${fmt(a.data)}<br><small>${IND(a.metrica)} ${a.valor.toFixed(casas(a.metrica))} (normal ${a.base.toFixed(casas(a.metrica))}, ${a.z >= 0 ? "+" : ""}${a.z.toFixed(1)} desvios)${s ? " · " + s : ""}</small></div>`);
+      <b>${z ? z.nome : a.zona}</b> · ${fmt(a.data)}<br><small>${IND(a.metrica)} ${a.valor.toFixed(casas(a.metrica))} ${a.base != null ? `(normal ${a.base.toFixed(casas(a.metrica))}, ${a.z >= 0 ? "+" : ""}${a.z.toFixed(1)} desvios)` : "(limite fixo)"}${s ? " · " + s : ""}</small></div>`);
   }
   selecionar((alertas[0] && alertas[0].zona) || zonas[0].id);
 }

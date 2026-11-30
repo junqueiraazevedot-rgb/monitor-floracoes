@@ -9,7 +9,8 @@ ROTULO = {"atencao": "ATENÇÃO", "alerta": "ALERTA"}
 SINAIS = {"agua_escura": "água escura com clorofila alta (padrão tipo Karenia)",
           "escuma": "material flutuante / escuma na superfície",
           "noctiluca": "assinatura de Noctiluca (mancha alaranjada)",
-          "clorofila_alta": "clorofila muito alta (dinoflagelado / alta biomassa)"}
+          "clorofila_alta": "clorofila muito alta (dinoflagelado / alta biomassa)",
+          "limite_fixo": "acima do limite fixo de clorofila da zona"}
 INDICE = {"ndci": "NDCI", "mci": "MCI", "ndni": "NDNI"}
 TRECHO = {"p50": "mediana da zona", "p90": "manchas mais fortes (p90)", "p99": "manchas mais fortes (p99)"}
 
@@ -36,7 +37,9 @@ def enviar(itens):
         linhas.append(
             f"<h3>{ROTULO[a['nivel']]} · {p['nome']} · {a['data']}</h3>"
             f"<ul><li>{INDICE[a['metrica'].split('_')[0]]} – {TRECHO[a['metrica'].split('_')[1]]}: "
-            f"<b>{a['valor']:.4f}</b> (normal para a época: {a['base']:.4f}; {a['z']:+.1f} desvios)</li>"
+            f"<b>{a['valor']:.4f}</b> "
+            + (f"(normal para a época: {a['base']:.4f}; {a['z']:+.1f} desvios)" if a.get('base') is not None
+               else "(acima do limite fixo)") + "</li>"
             f"<li>Área da zona sem nuvem: {a['valid_frac'] * 100:.0f}%</li>{extra}</ul>"
             f"<p><a href='{link_copernicus(p, a['data'], c)}'>Ver a imagem no Copernicus Browser</a></p>")
     if config.PAINEL_URL:
