@@ -4,7 +4,9 @@ import json
 
 import requests
 
-from .sentinelhub import Cliente, STATS_URL
+from shapely.geometry import shape, mapping
+from shapely import transform as shp_transform
+from .sentinelhub import Cliente, STATS_URL, UTM22S, _para_utm
 
 CATALOGO = "https://sh.dataspace.copernicus.eu/api/v1/catalog/1.0.0/collections"
 # quadradinho de ~6 x 6 km no mar, ao largo de Garopaba (Noctiluca de 19/07/2024)
@@ -29,10 +31,11 @@ def testa(cli, colecao, bandas, dia="2024-07-18"):
     script = (f'//VERSION=3\nfunction setup(){{return{{input:[{{bands:{json.dumps(bandas + ["dataMask"])}}}],'
               f'output:[{saidas},{{id:"dataMask",bands:1}}]}}}}\n'
               f'function evaluatePixel(s){{return{{{rets},dataMask:[s.dataMask]}}}}')
-    body = {"input": {"bounds": {"geometry": AREA}, "data": [{"type": colecao}]},
+    geom = mapping(shp_transform(shape(AREA), _para_utm))
+    body = {"input": {"bounds": {"geometry": geom, "properties": {"crs": UTM22S}}, "data": [{"type": colecao}]},
             "aggregation": {"timeRange": {"from": f"{dia}T00:00:00Z", "to": f"{dia}T23:59:59Z"},
                             "aggregationInterval": {"of": "P1D"}, "evalscript": script,
-                            "resx": 0.003, "resy": 0.003}}
+                            "resx": 300, "resy": 300}}
     r = requests.post(STATS_URL, json=body, timeout=120, headers={"Authorization": f"Bearer {cli.token()}"})
     if r.status_code >= 400:
         return f"ERRO {r.status_code}: {r.text[:300]}"
