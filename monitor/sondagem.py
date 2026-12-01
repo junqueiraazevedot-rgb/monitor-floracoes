@@ -52,6 +52,10 @@ def main():
     r = requests.get(CATALOGO, headers={"Authorization": f"Bearer {cli.token()}"}, timeout=60)
     ids = [c.get("id") for c in r.json().get("collections", [])] if r.ok else [f"ERRO {r.status_code}"]
     print("COLECOES:", ids)
+    import datetime as dt
+    d = dt.date(2024, 7, 19)
+    print("CONTROLE L1 (caminho do sistema):", cli.estatisticas(AREA, d - dt.timedelta(days=2), d, "S3")[:3])
+    print("CONTROLE L1 (caminho da sondagem):", testa(cli, "sentinel-3-olci", ["B08"], "2024-07-19"))
     for col, grupos in CANDIDATAS.items():
         for bandas in grupos:
             print(col, bandas, "->", testa(cli, col, bandas))
