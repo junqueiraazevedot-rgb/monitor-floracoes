@@ -73,6 +73,9 @@ function evaluatePixel(s) {
   var agua = ndwi > 0.1 || escuma;
   var ok = s.dataMask == 1 && agua && !nuvem;
   var ndni = (s.B11 - s.B04) / (s.B11 + s.B04);           // Noctiluca vermelha
+  // água muito turva (sedimento de rio): não conta para clorofila nem Noctiluca
+  var turva = ndti > -0.05;
+  if (turva) { mci = -0.005; ndni = -1; }
   // Mesodinium (água vermelho-escura): vermelho acima do verde onde há biomassa
   var meso = mci > 0.001 ? (s.B07 - s.B06) / (s.B07 + s.B06) : -1;
   // cocolitoforídeo: água clara e brilhante no azul-verde, sem puxar para o vermelho (sedimento)
