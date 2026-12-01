@@ -18,11 +18,12 @@ CANDIDATAS = {
         ["CHL_OC4ME"], ["CHL_NN"], ["TSM_NN"], ["ADG443_NN"], ["KD490_M07"], ["T865"], ["PAR"],
         ["WQSF"], ["WQSF_lsb"], ["WQSF_msb"],
     ],
-    "sentinel-3-slstr": [["S7"], ["S8"], ["F1"], ["S1", "S2", "S3"]],
+    "sentinel-3-slstr": [["S7"], ["S8"], ["S1", "S2", "S3"]],
+    "sentinel-3-slstr-l2": [["SST"], ["sea_surface_temperature"], ["dataMask"]],
 }
 
 
-def testa(cli, colecao, bandas, dia="2024-07-19"):
+def testa(cli, colecao, bandas, dia="2024-07-18"):
     saidas = ",".join(f'{{id:"{b}",bands:1,sampleType:"FLOAT32"}}' for b in bandas)
     rets = ",".join(f"{b}:[s.{b}]" for b in bandas)
     script = (f'//VERSION=3\nfunction setup(){{return{{input:[{{bands:{json.dumps(bandas + ["dataMask"])}}}],'
@@ -35,11 +36,14 @@ def testa(cli, colecao, bandas, dia="2024-07-19"):
     r = requests.post(STATS_URL, json=body, timeout=120, headers={"Authorization": f"Bearer {cli.token()}"})
     if r.status_code >= 400:
         return f"ERRO {r.status_code}: {r.text[:300]}"
+    j = r.json()
+    if not j.get("data"):
+        return "VAZIO: " + json.dumps(j)[:400]
     out = {}
     for item in r.json().get("data", []):
         for k, v in item.get("outputs", {}).items():
             st = v["bands"]["B0"]["stats"]
-            out[k] = st.get("mean")
+            out[k] = (round(st["mean"], 5) if isinstance(st.get("mean"), (int, float)) else st.get("mean"), st.get("sampleCount"), st.get("noDataCount"))
     return out or "sem dados nesse dia"
 
 
@@ -51,6 +55,8 @@ def main():
     for col, grupos in CANDIDATAS.items():
         for bandas in grupos:
             print(col, bandas, "->", testa(cli, col, bandas))
+    # janela de 5 dias para garantir passagem
+    print("JANELA", testa(cli, "sentinel-3-olci-l2", ["B08", "CHL_NN"], "2024-07-19"))
 
 
 if __name__ == "__main__":
