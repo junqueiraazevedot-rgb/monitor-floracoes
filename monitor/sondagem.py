@@ -26,16 +26,18 @@ CANDIDATAS = {
 
 
 def testa(cli, colecao, bandas, dia="2024-07-18"):
+    ini = "2024-07-17" if dia == "2024-07-18" else dia
     saidas = ",".join(f'{{id:"{b}",bands:1,sampleType:"FLOAT32"}}' for b in bandas)
     rets = ",".join(f"{b}:[s.{b}]" for b in bandas)
     script = (f'//VERSION=3\nfunction setup(){{return{{input:[{{bands:{json.dumps(bandas + ["dataMask"])}}}],'
               f'output:[{saidas},{{id:"dataMask",bands:1}}]}}}}\n'
               f'function evaluatePixel(s){{return{{{rets},dataMask:[s.dataMask]}}}}')
     geom = mapping(shp_transform(shape(AREA), _para_utm))
-    body = {"input": {"bounds": {"geometry": geom, "properties": {"crs": UTM22S}}, "data": [{"type": colecao}]},
-            "aggregation": {"timeRange": {"from": f"{dia}T00:00:00Z", "to": f"{dia}T23:59:59Z"},
+    body = {"input": {"bounds": {"geometry": geom, "properties": {"crs": UTM22S}}, "data": [{"type": colecao, "dataFilter": {"mosaickingOrder": "mostRecent"}}]},
+            "aggregation": {"timeRange": {"from": f"{ini}T00:00:00Z", "to": f"{dia}T23:59:59Z"},
                             "aggregationInterval": {"of": "P1D"}, "evalscript": script,
-                            "resx": 300, "resy": 300}}
+                            "resx": 300, "resy": 300},
+            "calculations": {"default": {"statistics": {"default": {"percentiles": {"k": [50]}}}}}}
     r = requests.post(STATS_URL, json=body, timeout=120, headers={"Authorization": f"Bearer {cli.token()}"})
     if r.status_code >= 400:
         return f"ERRO {r.status_code}: {r.text[:300]}"
