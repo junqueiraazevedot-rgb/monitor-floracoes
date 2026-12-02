@@ -220,3 +220,73 @@ def parse_resposta_s3(j, res=300):
             "coco_km2": round((coco or {}).get("mean", 0) * validos * PIXEL_KM2, 2) if coco else None,
         })
     return linhas
+
+
+# --- Extras do mar: OLCI nível 2 (reflectância corrigida) e SLSTR (temperatura) -------------------
+# noct     : pixel com NDNI corrigido (709 x 490) > 0,20 — calibrado na Noctiluca de 19–23/07/2024
+#            (2023, mesmo período: 0 a 1 km²; 2024: 6 a 15 km² no setor Sul de SC)
+# adg443   : absorção por matéria orgânica dissolvida (log10 m⁻¹) — pluma da Lagoa dos Patos
+# chlnn    : clorofila (rede neural, log10 mg/m³)
+# sst      : temperatura de brilho em 11 µm (°C), p90 do setor (os pixels mais quentes = sem nuvem)
+EVALSCRIPT_S3_L2 = """//VERSION=3
+function setup(){return{input:[{bands:["B04","B11","B21","T865","ADG443_NN","CHL_NN","dataMask"]}],
+output:[{id:"noct",bands:1,sampleType:"FLOAT32"},{id:"adg",bands:1,sampleType:"FLOAT32"},
+{id:"chl",bands:1,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]}}
+function evaluatePixel(s){
+ var ok = s.dataMask==1 && s.T865<0.4 && s.B21<0.02 && s.B04>0.0005;
+ var ndni = (s.B11 - s.B04) / (s.B11 + s.B04);
+ return {noct:[ndni > 0.20 ? 1 : 0], adg:[s.ADG443_NN], chl:[s.CHL_NN], dataMask:[ok?1:0]};
+}"""
+EVALSCRIPT_SLSTR = """//VERSION=3
+function setup(){return{input:[{bands:["S8","S9","dataMask"]}],
+output:[{id:"sst",bands:1,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]}}
+function evaluatePixel(s){var ok=s.dataMask==1 && s.S8>283 && Math.abs(s.S8-s.S9)<3;
+ return {sst:[s.S8-273.15],dataMask:[ok?1:0]};}"""
+
+
+def _pedido(cli, geom_utm, inicio, fim, colecao, script, res, pct):
+    body = {"input": {"bounds": {"geometry": mapping(geom_utm), "properties": {"crs": UTM22S}},
+                      "data": [{"type": colecao, "dataFilter": {"mosaickingOrder": "mostRecent"}}]},
+            "aggregation": {"timeRange": {"from": f"{inicio}T00:00:00Z", "to": f"{fim}T23:59:59Z"},
+                            "aggregationInterval": {"of": "P1D"}, "evalscript": script, "resx": res, "resy": res},
+            "calculations": {"default": {"statistics": {"default": {"percentiles": {"k": pct}}}}}}
+    for t in range(4):
+        try:
+            r = requests.post(STATS_URL, json=body, timeout=300, headers={"Authorization": f"Bearer {cli.token()}"})
+        except requests.RequestException:
+            time.sleep(10 * (t + 1)); continue
+        if r.status_code == 429 or r.status_code >= 500:
+            time.sleep(15 * (t + 1)); continue
+        if r.status_code == 403 and "INSUFFICIENT" in r.text:
+            raise CotaEsgotada("cota mensal do Copernicus esgotada (renova no dia 1º)")
+        if r.status_code >= 400:
+            raise RuntimeError(f"Statistical API {colecao} {r.status_code}: {r.text[:300]}")
+        return r.json().get("data", [])
+    raise RuntimeError(f"Statistical API {colecao} falhou em {inicio}..{fim}")
+
+
+def extras_mar(cli, geometria_wgs84, inicio, fim, res=300):
+    """Linhas por data com noct_km2, adg443_p50, chlnn_p50 e sst_p90 (as que houver)."""
+    geom = shp_transform(shape(geometria_wgs84), _para_utm)
+    px_km2 = (res / 1000) ** 2
+    por_data = {}
+    for item in _pedido(cli, geom, inicio, fim, "sentinel-3-olci-l2", EVALSCRIPT_S3_L2, res, [50]):
+        out = item.get("outputs", {})
+        noct, adg, chl = _stats(out, "noct"), _stats(out, "adg"), _stats(out, "chl")
+        if not noct or not noct.get("sampleCount"):
+            continue
+        validos = noct["sampleCount"] - noct.get("noDataCount", 0)
+        if validos <= 0:
+            continue
+        d = item["interval"]["from"][:10]
+        por_data.setdefault(d, {})["noct_km2"] = round(noct.get("mean", 0) * validos * px_km2, 2)
+        por_data[d]["adg443_p50"] = ((adg or {}).get("percentiles") or {}).get("50.0")
+        por_data[d]["chlnn_p50"] = ((chl or {}).get("percentiles") or {}).get("50.0")
+        por_data[d]["valid_frac_l2"] = round(validos / noct["sampleCount"], 3)
+    for item in _pedido(cli, geom, inicio, fim, "sentinel-3-slstr", EVALSCRIPT_SLSTR, 1000, [90]):
+        s = _stats(item.get("outputs", {}), "sst")
+        if not s or s.get("sampleCount", 0) - s.get("noDataCount", 0) <= 0:
+            continue
+        d = item["interval"]["from"][:10]
+        por_data.setdefault(d, {})["sst_p90"] = (s.get("percentiles") or {}).get("90.0")
+    return [{"data": d, **v} for d, v in sorted(por_data.items())]

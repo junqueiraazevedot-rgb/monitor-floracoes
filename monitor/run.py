@@ -19,7 +19,10 @@ def publicar_zonas():
     print(f"{len(linhas)} zonas publicadas")
 
 
-def coletar(inicio: dt.date, fim: dt.date, tipos=None, zonas_ids=None, res_s3=300):
+EXTRAS = {"noct_km2", "adg443_p50", "chlnn_p50", "sst_p90"}
+
+
+def coletar(inicio: dt.date, fim: dt.date, tipos=None, zonas_ids=None, res_s3=300, so_extras=False):
     cli = sentinelhub.Cliente()
     falhas = []
     for z in config.zonas():
@@ -30,11 +33,14 @@ def coletar(inicio: dt.date, fim: dt.date, tipos=None, zonas_ids=None, res_s3=30
             continue
         sensor = z["properties"].get("sensor", "S2")
         passo = 182 if sensor == "S2" else 45      # Sentinel-3 é diário e pesado: blocos menores
+        existentes = ({o["data"].isoformat() for o in store.observacoes(zid) if o.get("sensor") == "S3"}
+                      if so_extras and sensor == "S3" else set())
         a = inicio
         while a <= fim:
             b = min(fim, a + dt.timedelta(days=passo))
             try:
-                linhas = cli.estatisticas(z["geometry"], a, b, sensor, res_s3)
+                linhas = [] if so_extras else cli.estatisticas(z["geometry"], a, b, sensor, res_s3)
+                extras = sentinelhub.extras_mar(cli, z["geometry"], a, b, res_s3) if sensor == "S3" else []
             except sentinelhub.CotaEsgotada as e:
                 print(f"PARANDO A COLETA: {e}")
                 falhas.append((zid, a, fim))
@@ -44,13 +50,35 @@ def coletar(inicio: dt.date, fim: dt.date, tipos=None, zonas_ids=None, res_s3=30
                 falhas.append((zid, a, b))
                 a = b + dt.timedelta(days=1)
                 continue
-            for l in linhas:
-                l["zona"] = zid
-            if linhas:
-                cols = set().union(*linhas)       # PostgREST exige o mesmo conjunto de colunas no lote
-                linhas = [{c: l.get(c) for c in cols} for l in linhas]
-            store.upsert("observacoes", linhas, "zona,data,sensor")
-            print(f"{zid}: {a}..{b} -> {len(linhas)} imagens")
+            # extras do mar (nível 2 + temperatura) entram na mesma linha da data
+            por_data = {l["data"]: l for l in linhas}
+            so_extra = []
+            for e in extras:
+                vf2 = e.pop("valid_frac_l2", None)
+                if e["data"] in por_data:
+                    por_data[e["data"]].update(e)
+                elif e["data"] in existentes:
+                    so_extra.append(e)                # linha já gravada: atualiza só as colunas novas
+                else:
+                    por_data[e["data"]] = {"data": e["data"], "sensor": "S3", "valid_frac": vf2 or 0, **e}
+            for lote in (list(por_data.values()), so_extra):
+                for l in lote:
+                    l["zona"] = zid
+                    l.setdefault("sensor", sensor)
+                if lote:
+                    cols = set().union(*lote)     # PostgREST exige o mesmo conjunto de colunas no lote
+                    lote = [{c: l.get(c) for c in cols} for l in lote]
+                    try:
+                        store.upsert("observacoes", lote, "zona,data,sensor")
+                    except RuntimeError as e:
+                        # colunas novas ainda não criadas no Supabase: grava sem os extras e avisa
+                        if not any(k in str(e) for k in ("PGRST204", "column")):
+                            raise
+                        print(f"AVISO: colunas do nível 2 ainda não existem no Supabase ({e}); gravando sem elas")
+                        lote = [{c: v for c, v in l.items() if c not in EXTRAS} for l in lote
+                                if set(l) - EXTRAS - {"zona", "data", "sensor"}]
+                        store.upsert("observacoes", lote, "zona,data,sensor")
+            print(f"{zid}: {a}..{b} -> {len(linhas)} imagens, {len(extras)} com extras")
             a = b + dt.timedelta(days=1)
     if falhas:
         print(f"{len(falhas)} períodos falharam; rode de novo depois para completar.")
@@ -95,6 +123,7 @@ def main():
     h.add_argument("--tipos", default="", help="ex.: mar  ou  lagoa,baia (vazio = todos)")
     h.add_argument("--zonas", default="", help="ids separados por vírgula (vazio = todas)")
     h.add_argument("--leve", action="store_true", help="Sentinel-3 a 600 m: gasta 4x menos cota (para o histórico)")
+    h.add_argument("--so-extras", action="store_true", help="mar: só nível 2 + temperatura (não refaz o nível 1)")
     sub.add_parser("avaliar")
     sub.add_parser("zonas")
     a = ap.parse_args()
@@ -107,7 +136,7 @@ def main():
         publicar_zonas()
         coletar(dt.date.fromisoformat(a.inicio), dt.date.fromisoformat(a.fim) if a.fim else hoje,
                 [t for t in a.tipos.split(",") if t] or None, [z for z in a.zonas.split(",") if z] or None,
-                600 if a.leve else 300)
+                600 if a.leve else 300, a.so_extras)
         avaliar()
     elif a.cmd == "zonas":
         publicar_zonas()

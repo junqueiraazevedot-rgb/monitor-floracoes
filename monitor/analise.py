@@ -12,7 +12,7 @@ from . import config
 
 NIVEIS = ["normal", "atencao", "alerta"]
 SPREAD_MIN = {"ndci": config.SPREAD_MIN, "mci": 0.0005, "ndni": 0.015, "b04": 0.002, "r665": 0.002,
-              "meso": 0.02, "trico": 5.0, "coco": 10.0}
+              "meso": 0.02, "trico": 5.0, "coco": 10.0, "noct": 1.0, "adg443": 0.08, "chlnn": 0.08, "sst": 0.5}
 
 
 def _familia(metrica):
@@ -49,7 +49,7 @@ def _delta_min(lim_nivel, metrica):
 
 
 def _nivel(valor, med, spread, lim, metrica):
-    delta = valor - med
+    delta = (med - valor) if _familia(metrica) in config.FAMILIAS_DESCENDENTES else (valor - med)
     z = delta / spread
     nivel = "normal"
     for nome in ("atencao", "alerta"):
@@ -104,8 +104,14 @@ def avaliar(obs, tipo_zona: str, zona_id: str | None = None):
         acima = {_familia(c["metrica"]) for c in cands if c["nivel"] != "normal"}
 
         sinais = ["limite_fixo"] if fixo else []
-        if "ndni" in acima:
-            sinais.append("noctiluca")                 # mar: assinatura de Noctiluca vermelha
+        if acima & {"ndni", "noct"}:
+            sinais.append("noctiluca")                 # mar: assinatura de Noctiluca
+        if {"adg443", "sst"} <= acima:
+            sinais.append("agua_do_sul")               # mar: água fria e rica em matéria orgânica (pluma do sul)
+        elif "adg443" in acima:
+            sinais.append("materia_organica")
+        elif "sst" in acima:
+            sinais.append("agua_fria")
         if "mci" in acima:
             sinais.append("clorofila_alta")            # mar: dinoflagelado / alta biomassa
         if "meso" in acima:
