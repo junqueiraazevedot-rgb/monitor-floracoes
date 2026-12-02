@@ -14,12 +14,12 @@ SINAIS = {"agua_escura": "água escura com clorofila alta (padrão tipo Karenia)
           "mesodinium": "água vermelho-escura (padrão tipo Mesodinium rubrum)",
           "trichodesmium": "escuma na superfície sem turbidez (padrão tipo Trichodesmium)",
           "cocolitoforideo": "água turquesa leitosa (padrão de cocolitoforídeo)",
-          "agua_do_sul": "água fria e rica em matéria orgânica dissolvida (pluma do sul; condição associada a Dinophysis)",
+          "pluma_do_sul": "pluma do sul: água fria, com matéria orgânica e clorofila acima do normal por 2+ semanas em 3+ setores (condição associada a Dinophysis)",
           "materia_organica": "matéria orgânica dissolvida acima do normal",
           "agua_fria": "temperatura da superfície abaixo do normal"}
 INDICE = {"ndci": "NDCI", "mci": "MCI", "ndni": "NDNI", "meso": "Índice Mesodinium",
           "trico": "Área com escuma", "coco": "Área com cocolitoforídeo", "noct": "Área com Noctiluca",
-          "adg443": "Matéria orgânica dissolvida (log10)", "chlnn": "Clorofila NN (log10)", "sst": "Temperatura (°C)"}
+          "adg443": "Matéria orgânica dissolvida (log10)", "pluma": "Setores com pluma do sul", "chlnn": "Clorofila NN (log10)", "sst": "Temperatura (°C)"}
 TRECHO = {"p50": "mediana da zona", "p90": "manchas mais fortes (p90)", "p99": "manchas mais fortes (p99)",
           "km2": "km² no setor"}
 

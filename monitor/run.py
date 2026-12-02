@@ -10,7 +10,7 @@ import datetime as dt
 
 from shapely.geometry import shape
 
-from . import config, sentinelhub, store, analise, notifica
+from . import pluma, config, sentinelhub, store, analise, notifica
 
 
 def publicar_zonas():
@@ -87,10 +87,22 @@ def coletar(inicio: dt.date, fim: dt.date, tipos=None, zonas_ids=None, res_s3=30
 
 def avaliar(desde: dt.date | None = None, notificar=False):
     novos = []
+    cache = {z["properties"]["id"]: store.observacoes(z["properties"]["id"]) for z in config.zonas()}
+    # pluma do sul: precisa de todos os setores do mar juntos (sinal regional)
+    dias_pluma = {zid: pluma.dias_com_pluma(pluma.avaliar_pluma(o)) for zid, o in cache.items()
+                  if next(z for z in config.zonas() if z["properties"]["id"] == zid)["properties"]["tipo"] == "mar"}
+    pluma_reg = pluma.regional(dias_pluma)
     for z in config.zonas():
         p = z["properties"]
-        obs = store.observacoes(p["id"])
+        obs = cache[p["id"]]
         res = analise.avaliar(obs, p["tipo"], p["id"])
+        for r in res:
+            n = pluma_reg.get(p["id"], {}).get(r["data"])
+            if n:
+                r["sinais"].append("pluma_do_sul")
+                if r["nivel"] == "normal":
+                    r.update({"nivel": "atencao", "metrica": "pluma_setores", "valor": n, "base": None,
+                              "spread": None, "n_base": 0, "z": 0.0, "delta": None})
         if desde:
             res = [r for r in res if r["data"] >= desde]
         ja = store.avaliacoes_existentes(p["id"], desde or dt.date(2000, 1, 1))

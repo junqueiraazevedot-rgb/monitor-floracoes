@@ -51,8 +51,9 @@ LIMIARES = {
     # em ~15% dos dias (névoa/aerossol confunde o sinal no topo da atmosfera). Recalibrar antes de voltar.
     # nível 2 / SLSTR: noct_km2 (área com NDNI corrigido > 0,2), adg443_p50 (matéria orgânica dissolvida),
     # chlnn_p50 (clorofila rede neural, log10), sst_p90 (°C; anomalia é para BAIXO = água fria)
-    "mar":   {"metricas": ["mci_p99", "mci_p90", "ndni_p99", "trico_km2",
-                           "noct_km2", "adg443_p50", "chlnn_p50", "sst_p90"],
+    # adg443/chlnn/sst entram só no indicador de pluma (monitor/pluma.py, médias de 15 dias):
+    # dia a dia eles geravam muito ruído
+    "mar":   {"metricas": ["mci_p99", "mci_p90", "ndni_p99", "trico_km2", "noct_km2"],
               "atencao": {"z": 2.5, "delta": {"mci": 0.002, "ndni": 0.05, "meso": 0.05, "trico": 20, "coco": 50,
                                               "noct": 3, "adg443": 0.25, "chlnn": 0.25, "sst": 1.5}},
               "alerta":  {"z": 3.5, "delta": {"mci": 0.004, "ndni": 0.10, "meso": 0.10, "trico": 60, "coco": 200,
@@ -81,6 +82,6 @@ def zonas():
 # Zonas ainda em calibração: são avaliadas e aparecem no painel, mas não mandam e-mail.
 ZONAS_EM_TESTE = {"conceicao_cima", "conceicao_canal", "conceicao_dentro"}
 # Indicadores novos, ainda sem calibração com eventos conhecidos: aparecem no painel, mas sozinhos não mandam e-mail.
-FAMILIAS_EM_TESTE = {"meso", "trico", "coco", "noct", "adg443", "chlnn", "sst"}
+FAMILIAS_EM_TESTE = {"meso", "trico", "coco", "noct", "adg443", "chlnn", "sst", "pluma"}
 # famílias em que a anomalia é para baixo (valor menor que o normal)
 FAMILIAS_DESCENDENTES = {"sst"}

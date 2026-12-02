@@ -106,12 +106,6 @@ def avaliar(obs, tipo_zona: str, zona_id: str | None = None):
         sinais = ["limite_fixo"] if fixo else []
         if acima & {"ndni", "noct"}:
             sinais.append("noctiluca")                 # mar: assinatura de Noctiluca
-        if {"adg443", "sst"} <= acima:
-            sinais.append("agua_do_sul")               # mar: água fria e rica em matéria orgânica (pluma do sul)
-        elif "adg443" in acima:
-            sinais.append("materia_organica")
-        elif "sst" in acima:
-            sinais.append("agua_fria")
         if "mci" in acima:
             sinais.append("clorofila_alta")            # mar: dinoflagelado / alta biomassa
         if "meso" in acima:

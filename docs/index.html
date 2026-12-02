@@ -82,11 +82,11 @@ const ROT = { normal: "normal", atencao: "atenção", alerta: "alerta" };
 // zonas ainda em calibração: aparecem no mapa, mas não entram na lista de alertas
 const EM_TESTE = new Set(["conceicao_cima", "conceicao_canal", "conceicao_dentro"]);
 const SIN = { agua_escura: "água escura (tipo Karenia)", escuma: "escuma", noctiluca: "Noctiluca", clorofila_alta: "clorofila muito alta", limite_fixo: "acima do limite fixo",
-  mesodinium: "água vermelho-escura (Mesodinium?)", agua_do_sul: "água fria + matéria orgânica (pluma do sul)",
+  mesodinium: "água vermelho-escura (Mesodinium?)", pluma_do_sul: "pluma do sul (condição de Dinophysis)",
   materia_organica: "matéria orgânica dissolvida alta", agua_fria: "água fria", trichodesmium: "escuma (Trichodesmium?)", cocolitoforideo: "água turquesa (cocolitoforídeo?)" };
 const IND = m => m.endsWith("km2") ? ({ trico: "Escuma (Trichodesmium)", coco: "Cocolitoforídeo", noct: "Noctiluca" })[m.split("_")[0]] + ", km²"
-  : ({ ndci: "NDCI", mci: "MCI", ndni: "NDNI", meso: "Mesodinium", adg443: "Matéria orgânica dissolvida", chlnn: "Clorofila NN", sst: "Temperatura" })[m.split("_")[0]] + " " + m.split("_")[1];
-const casas = m => m.endsWith("km2") ? 0 : m.startsWith("mci") ? 4 : m.startsWith("sst") ? 1 : 3;
+  : m.startsWith("pluma") ? "Pluma do sul (setores)" : ({ ndci: "NDCI", mci: "MCI", ndni: "NDNI", meso: "Mesodinium", adg443: "Matéria orgânica dissolvida", chlnn: "Clorofila NN", sst: "Temperatura" })[m.split("_")[0]] + " " + m.split("_")[1];
+const casas = m => (m.endsWith("km2") || m.startsWith("pluma")) ? 0 : m.startsWith("mci") ? 4 : m.startsWith("sst") ? 1 : 3;
 
 async function q(tabela, params) {
   const u = `${CONFIG.SUPABASE_URL}/rest/v1/${tabela}?${params}`;
