@@ -27,10 +27,11 @@ output:[{id:"r560_490",bands:1,sampleType:"FLOAT32"},{id:"ndni",bands:1,sampleTy
 {id:"r620_560",bands:1,sampleType:"FLOAT32"},{id:"rmax",bands:1,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]}}
 function evaluatePixel(s){
  var ok = s.dataMask==1 && s.T865<0.4 && s.B21<0.02 && s.B04>0.0005;
- return {r560_490:[s.B06/s.B04], ndni:[(s.B11-s.B04)/(s.B11+s.B04)], r620_560:[s.B07/s.B06],
-         rmax:[Math.max(s.B06,s.B07,s.B08,s.B11)], dataMask:[ok?1:0]};
+ return {r560_490:[100*s.B06/s.B04], ndni:[100*(s.B11-s.B04)/(s.B11+s.B04)], r620_560:[100*s.B07/s.B06],
+         rmax:[1000*Math.max(s.B06,s.B07,s.B08,s.B11)], dataMask:[ok?1:0]};
 }"""
-HIST = {"r560_490": (0, 4, 40), "ndni": (-1, 1, 40), "r620_560": (0, 2, 40), "rmax": (0, 0.06, 30)}
+# valores escalados (×100 nas razões, ×1000 na reflectância) para bordas inteiras nos histogramas
+HIST = {"r560_490": (0, 400, 40), "ndni": (-100, 100, 40), "r620_560": (0, 200, 40), "rmax": (0, 60, 30)}
 
 
 def main():
