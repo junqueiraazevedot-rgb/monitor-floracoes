@@ -56,7 +56,9 @@ def pedir(cli, geom, ini, fim, colecao, script, res):
             raise CotaEsgotada("cota mensal esgotada")
         if r.status_code == 429 or r.status_code >= 500:
             time.sleep(20 * (t + 1)); continue
-        r.raise_for_status()
+        if r.status_code >= 400:
+            print(f"# erro {colecao} {ini}..{fim}: {r.status_code} {r.text[:300]}")
+            return []
         return r.json().get("data", [])
     print(f"# falhou {colecao} {ini}..{fim}")
     return []
