@@ -25,7 +25,7 @@ function evaluatePixel(s){
  var ndti = (s.B08 - s.B06) / (s.B08 + s.B06);
  var nir = s.B17 / Math.max(s.B11, 1e-6);
  var v2 = ndni > 0.20;
- var v3 = v2 && ndti < -0.10 && nir < 0.15;
+ var v3 = v2 && ndti < -0.10 && nir < 0.15 && s.T865 < 0.12 && s.B04 > 0.001;  // + longe de borda de nuvem
  return {v2:[v2?1:0], v3:[v3?1:0], dataMask:[ok?1:0]};
 }"""
 
@@ -65,7 +65,7 @@ def main():
         geom = mapping(shp_transform(shape(zonas[zid]["geometry"]), _para_utm))
         for ini, fim in PERIODOS:
             a = pedir(cli, geom, ini, fim, 300, False)
-            g = pedir(cli, geom, ini, fim, 900, True)
+            g = {}
             for d in sorted({k[0] for k in a}):
                 print(f"{zid},{d},{a.get((d, 'v2'), ('', 0))[0]},{a.get((d, 'v3'), ('', 0))[0]},"
                       f"{g.get((d, 'v3'), ('', 0))[0]},{a.get((d, 'v2'), ('', 0))[1]}")
