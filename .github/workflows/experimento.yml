@@ -1,0 +1,25 @@
+name: Experimento (só leitura)
+
+on:
+  workflow_dispatch:
+    inputs:
+      modulo:
+        description: "Experimento a rodar"
+        type: choice
+        options: [teste_noctiluca, sondagem]
+        default: teste_noctiluca
+
+jobs:
+  experimento:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - run: python -m monitor.${{ inputs.modulo }}
+        env:
+          CDSE_CLIENT_ID: ${{ secrets.CDSE_CLIENT_ID }}
+          CDSE_CLIENT_SECRET: ${{ secrets.CDSE_CLIENT_SECRET }}
