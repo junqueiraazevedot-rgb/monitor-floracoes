@@ -18,15 +18,21 @@ PERIODOS = [("2022-07-01", "2022-07-31"), ("2023-03-01", "2023-03-31"), ("2024-0
 
 SCRIPT = """//VERSION=3
 function setup(){return{input:[{bands:["B04","B06","B08","B11","B17","B21","T865","dataMask"]}],
-output:[{id:"v2",bands:1,sampleType:"FLOAT32"},{id:"v3",bands:1,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]}}
+output:[{id:"v2",bands:1,sampleType:"FLOAT32"},{id:"v3",bands:1,sampleType:"FLOAT32"},
+{id:"a",bands:1,sampleType:"FLOAT32"},{id:"b",bands:1,sampleType:"FLOAT32"},{id:"c",bands:1,sampleType:"FLOAT32"},
+{id:"d",bands:1,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]}}
 function evaluatePixel(s){
  var ok = s.dataMask==1 && s.T865<0.4 && s.B21<0.02 && s.B04>0.0005;
  var ndni = (s.B11 - s.B04) / (s.B11 + s.B04);
  var ndti = (s.B08 - s.B06) / (s.B08 + s.B06);
  var nir = s.B17 / Math.max(s.B11, 1e-6);
  var v2 = ndni > 0.20;
- var v3 = v2 && ndti < -0.10 && nir < 0.15 && s.T865 < 0.12 && s.B04 > 0.001;  // + longe de borda de nuvem
- return {v2:[v2?1:0], v3:[v3?1:0], dataMask:[ok?1:0]};
+ var b = v2 && ndti < -0.10 && nir < 0.15;
+ var v3 = b && s.T865 < 0.12 && s.B04 > 0.001;
+ var a = b && s.T865 < 0.14 && s.B04 > 0.0008;
+ var c = b && s.B04 > 0.001;
+ var d = b && s.T865 < 0.12;
+ return {v2:[v2?1:0], v3:[v3?1:0], a:[a?1:0], b:[b?1:0], c:[c?1:0], d:[d?1:0], dataMask:[ok?1:0]};
 }"""
 
 
@@ -60,15 +66,15 @@ def main():
     cli = Cliente()
     zonas = {z["properties"]["id"]: z for z in config.zonas()}
     print("CSV_INICIO")
-    print("zona,data,v2_km2,v3_km2,v3g_km2,validos300")
+    print("zona,data,v2_km2,v3_km2,a_km2,b_km2,c_km2,d_km2,validos300")
     for zid in ZONAS:
         geom = mapping(shp_transform(shape(zonas[zid]["geometry"]), _para_utm))
         for ini, fim in PERIODOS:
             a = pedir(cli, geom, ini, fim, 300, False)
             g = {}
             for d in sorted({k[0] for k in a}):
-                print(f"{zid},{d},{a.get((d, 'v2'), ('', 0))[0]},{a.get((d, 'v3'), ('', 0))[0]},"
-                      f"{g.get((d, 'v3'), ('', 0))[0]},{a.get((d, 'v2'), ('', 0))[1]}")
+                vals = ",".join(str(a.get((d, k), ("", 0))[0]) for k in ("v2", "v3", "a", "b", "c", "d"))
+                print(f"{zid},{d},{vals},{a.get((d, 'v2'), ('', 0))[1]}")
     print("CSV_FIM")
 
 
