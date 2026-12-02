@@ -26,7 +26,8 @@ if alvo == "avaliacoes":
 else:
     zonas = [z["properties"]["id"] for z in config.zonas()] if alvo == "todas" else [alvo]
     cols = ["zona", "data", "sensor", "valid_frac", "ndci_p50", "ndci_p90", "b04_p50", "fai_p90",
-            "mci_p50", "mci_p90", "mci_p99", "ndni_p90", "ndni_p99", "r665_p50"]
+            "mci_p50", "mci_p90", "mci_p99", "ndni_p90", "ndni_p99", "r665_p50",
+            "noct_km2", "adg443_p50", "chlnn_p50", "sst_p90"]
     print(",".join(cols))
     for zid in zonas:
         for o in store.observacoes(zid):
