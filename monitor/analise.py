@@ -104,7 +104,7 @@ def avaliar(obs, tipo_zona: str, zona_id: str | None = None):
         acima = {_familia(c["metrica"]) for c in cands if c["nivel"] != "normal"}
 
         sinais = ["limite_fixo"] if fixo else []
-        if acima & {"ndni", "noct"}:
+        if "noct" in acima:
             sinais.append("noctiluca")                 # mar: assinatura de Noctiluca
         if "mci" in acima:
             sinais.append("clorofila_alta")            # mar: dinoflagelado / alta biomassa

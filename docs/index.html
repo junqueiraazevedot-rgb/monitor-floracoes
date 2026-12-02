@@ -61,7 +61,6 @@
       <h2 id="titulo-graf">Série temporal</h2>
       <select id="ind-mar" style="display:none;margin:0 0 8px;font:inherit;padding:4px 6px" onchange="selecionar(zonaAtual, this.value)">
         <option value="mci">Clorofila / dinoflagelado (MCI)</option>
-        <option value="ndni">Noctiluca (NDNI)</option>
         <option value="meso">Mesodinium (água vermelha)</option>
         <option value="trico">Trichodesmium (km² com escuma)</option>
         <option value="coco">Cocolitoforídeo (km² turquesa)</option>
@@ -165,7 +164,6 @@ async function carregarAlertas() {
 
 const IND_MAR = {
   mci:   { rot: "Clorofila / dinoflagelado (MCI)", campos: ["mci_p99", "mci_p90"], cor: ["#1f6f9a", "#8fb9cf"] },
-  ndni:  { rot: "Noctiluca (NDNI)", campos: ["ndni_p99"], cor: ["#e0822a"] },
   meso:  { rot: "Mesodinium (água vermelha)", campos: ["meso_p99"], cor: ["#a3243b"] },
   trico: { rot: "Trichodesmium (km² com escuma)", campos: ["trico_km2"], cor: ["#2f9e75"] },
   coco:  { rot: "Cocolitoforídeo (km² turquesa)", campos: ["coco_km2"], cor: ["#3bb0c9"] },

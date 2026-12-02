@@ -41,18 +41,18 @@ if __name__ == "__main__":
 
 
 def test_mar_noctiluca():
-    """Setor do mar com mancha de Noctiluca simulada (NDNI p99 dispara, MCI normal)."""
+    """Setor do mar com mancha de Noctiluca simulada (área com NDNI corrigido dispara, MCI normal)."""
     random.seed(2)
     obs = []
     for ano in (2022, 2023, 2024, 2025):
         d = D(ano, 6, 1)
         while d < D(ano, 9, 30):
             obs.append({"data": d, "valid_frac": 0.5, "mci_p90": 0.001 + random.gauss(0, .0003),
-                        "mci_p99": 0.002 + random.gauss(0, .0005), "ndni_p99": -0.2 + random.gauss(0, .02),
+                        "mci_p99": 0.002 + random.gauss(0, .0005), "noct_km2": max(0.0, random.gauss(0.3, 0.4)),
                         "r665_p50": 0.03})
             d += dt.timedelta(days=3)
     obs.append({"data": D(2025, 7, 20), "valid_frac": 0.4, "mci_p90": 0.0012, "mci_p99": 0.0025,
-                "ndni_p99": 0.05, "r665_p50": 0.031})
+                "noct_km2": 15.0, "r665_p50": 0.031})
     r = {x["data"]: x for x in analise.avaliar(obs, "mar")}[D(2025, 7, 20)]
     print("mar:", r["metrica"], r["nivel"], r["sinais"])
     assert r["nivel"] == "alerta" and "noctiluca" in r["sinais"]
