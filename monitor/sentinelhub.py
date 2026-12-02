@@ -224,7 +224,8 @@ def parse_resposta_s3(j, res=300):
 
 # --- Extras do mar: OLCI nível 2 (reflectância corrigida) e SLSTR (temperatura) -------------------
 # noct     : pixel com NDNI corrigido (709 x 490) > 0,20  (v2)
-# noct3    : v2 + sem turbidez + pouco infravermelho (v3; corta ~70% do ruído e mantém jul/2024) — calibrado na Noctiluca de 19–23/07/2024
+# noct3    : v2 + sem turbidez + pouco infravermelho + longe de borda de nuvem (v3; corta ~85% do ruído,
+#            mantém 19 e 22/07/2024 no Sul de SC) — calibrado na Noctiluca de 19–23/07/2024
 #            (2023, mesmo período: 0 a 1 km²; 2024: 6 a 15 km² no setor Sul de SC)
 # adg443   : absorção por matéria orgânica dissolvida (log10 m⁻¹) — pluma da Lagoa dos Patos
 # chlnn    : clorofila (rede neural, log10 mg/m³)
@@ -239,7 +240,9 @@ function evaluatePixel(s){
  var ndti = (s.B08 - s.B06) / (s.B08 + s.B06);          // turbidez (sedimento puxa para cima)
  var nir = s.B17 / Math.max(s.B11, 1e-6);                // sedimento mantém reflectância em 865
  var v2 = ndni > 0.20;
- var v3 = v2 && ndti < -0.10 && nir < 0.15;              // calibrado: jul/2024 x meses de ruído
+ // v3: sem turbidez, pouco infravermelho e longe de borda de nuvem (aerossol baixo e azul não deprimido)
+ // calibrado com jul/2024 (evento) x jul/2022, mar/2023, fev/2024, jun/2024 (bordas de nuvem)
+ var v3 = v2 && ndti < -0.10 && nir < 0.15 && s.T865 < 0.14 && s.B04 > 0.0008;
  return {noct:[v2?1:0], noct3:[v3?1:0], adg:[s.ADG443_NN], chl:[s.CHL_NN], dataMask:[ok?1:0]};
 }"""
 EVALSCRIPT_SLSTR = """//VERSION=3
