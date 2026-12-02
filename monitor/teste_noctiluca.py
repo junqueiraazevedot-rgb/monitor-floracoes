@@ -42,7 +42,7 @@ def main():
     for zid in ZONAS:
         geom = mapping(shp_transform(shape(zonas[zid]["geometry"]), _para_utm))
         for ini, fim in PERIODOS:
-            calc = {k: {"histograms": {"default": {"nBins": n, "lowEdge": lo, "highEdge": hi}}}
+            calc = {k: {"histograms": {"default": {"nBins": n, "lowEdge": float(lo), "highEdge": float(hi)}}}
                     for k, (lo, hi, n) in HIST.items()}
             body = {"input": {"bounds": {"geometry": geom, "properties": {"crs": UTM22S}},
                               "data": [{"type": "sentinel-3-olci-l2", "dataFilter": {"mosaickingOrder": "mostRecent"}}]},
