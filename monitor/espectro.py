@@ -109,5 +109,16 @@ def main():
                     a0 = b0 + dt.timedelta(days=1)
 
 
+def imprime():
+    # o artefato do GitHub não é acessível de fora; o CSV vai também para o log
+    if os.path.exists("saida/espectro.csv"):
+        print("CSV_INICIO")
+        print(open("saida/espectro.csv").read().strip())
+        print("CSV_FIM")
+
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    finally:
+        imprime()
