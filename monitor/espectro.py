@@ -30,9 +30,9 @@ ES_OLCI = "//VERSION=3\nfunction setup(){return{input:[{bands:%s}],output:[%s,{i
           "function evaluatePixel(s){\n" \
           " var ok = s.dataMask==1 && s.T865 < 0.4 && s.B21 < 0.02 && s.B04 > 0;  // nuvem, aerossol alto, reflexo\n" \
           " return {%s, dataMask:[ok?1:0]};\n}"
-ES_SLSTR = ("//VERSION=3\nfunction setup(){return{input:[{bands:[\"S8\",\"S1\",\"dataMask\"]}],"
+ES_SLSTR = ("//VERSION=3\nfunction setup(){return{input:[{bands:[\"S8\",\"S9\",\"dataMask\"]}],"
             "output:[{id:\"bt11\",bands:1,sampleType:\"FLOAT32\"},{id:\"dataMask\",bands:1}]}}\n"
-            "function evaluatePixel(s){var ok=s.dataMask==1 && s.S1<0.12 && s.S8>270;"
+            "function evaluatePixel(s){var ok=s.dataMask==1 && s.S8>283 && Math.abs(s.S8-s.S9)<3;"
             "return{bt11:[s.S8-273.15],dataMask:[ok?1:0]};}")
 
 
