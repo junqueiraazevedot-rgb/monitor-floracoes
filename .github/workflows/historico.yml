@@ -19,6 +19,10 @@ on:
         description: "Sentinel-3 a 600 m (gasta 4x menos cota do Copernicus)"
         type: boolean
         default: true
+      so_extras:
+        description: "Mar: só os indicadores do nível 2 e temperatura (não refaz o resto)"
+        type: boolean
+        default: false
 
 jobs:
   historico:
@@ -30,7 +34,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
-      - run: python -m monitor.run historico ${{ inputs.inicio }} --tipos "${{ inputs.tipos }}" --zonas "${{ inputs.zonas }}" ${{ inputs.leve && '--leve' || '' }}
+      - run: python -m monitor.run historico ${{ inputs.inicio }} --tipos "${{ inputs.tipos }}" --zonas "${{ inputs.zonas }}" ${{ inputs.leve && '--leve' || '' }} ${{ inputs.so_extras && '--so-extras' || '' }}
         env:
           CDSE_CLIENT_ID: ${{ secrets.CDSE_CLIENT_ID }}
           CDSE_CLIENT_SECRET: ${{ secrets.CDSE_CLIENT_SECRET }}
