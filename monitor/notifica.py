@@ -18,7 +18,7 @@ SINAIS = {"agua_escura": "água escura com clorofila alta (padrão tipo Karenia)
           "materia_organica": "matéria orgânica dissolvida acima do normal",
           "agua_fria": "temperatura da superfície abaixo do normal"}
 INDICE = {"ndci": "NDCI", "mci": "MCI", "ndni": "NDNI", "meso": "Índice Mesodinium",
-          "trico": "Área com escuma", "coco": "Área com cocolitoforídeo", "noct": "Área com Noctiluca",
+          "trico": "Área com escuma", "coco": "Área com cocolitoforídeo", "noct": "Área com Noctiluca (v2)", "noct3": "Área com Noctiluca (v3)",
           "adg443": "Matéria orgânica dissolvida (log10)", "pluma": "Setores com pluma do sul", "chlnn": "Clorofila NN (log10)", "sst": "Temperatura (°C)"}
 TRECHO = {"p50": "mediana da zona", "p90": "manchas mais fortes (p90)", "p99": "manchas mais fortes (p99)",
           "km2": "km² no setor"}

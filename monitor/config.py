@@ -54,11 +54,11 @@ LIMIARES = {
     # adg443/chlnn/sst entram só no indicador de pluma (monitor/pluma.py, médias de 15 dias):
     # dia a dia eles geravam muito ruído
     # ndni_p99 (Noctiluca no topo da atmosfera, p99 do setor) saiu: não detectou jul/2024
-    "mar":   {"metricas": ["mci_p99", "mci_p90", "trico_km2", "noct_km2"],
+    "mar":   {"metricas": ["mci_p99", "mci_p90", "trico_km2", "noct_km2", "noct3_km2"],
               "atencao": {"z": 2.5, "delta": {"mci": 0.002, "ndni": 0.05, "meso": 0.05, "trico": 20, "coco": 50,
-                                              "noct": 3, "adg443": 0.25, "chlnn": 0.25, "sst": 1.5}},
+                                              "noct": 3, "noct3": 3, "adg443": 0.25, "chlnn": 0.25, "sst": 1.5}},
               "alerta":  {"z": 3.5, "delta": {"mci": 0.004, "ndni": 0.10, "meso": 0.10, "trico": 60, "coco": 200,
-                                              "noct": 8, "adg443": 0.40, "chlnn": 0.40, "sst": 2.5}}},
+                                              "noct": 8, "noct3": 8, "adg443": 0.40, "chlnn": 0.40, "sst": 2.5}}},
 }
 
 # Mínimo de cobertura sem nuvem por tipo de zona (setores do mar são grandes: 25% já é muita área)
@@ -83,6 +83,6 @@ def zonas():
 # Zonas ainda em calibração: são avaliadas e aparecem no painel, mas não mandam e-mail.
 ZONAS_EM_TESTE = {"conceicao_cima", "conceicao_canal", "conceicao_dentro"}
 # Indicadores novos, ainda sem calibração com eventos conhecidos: aparecem no painel, mas sozinhos não mandam e-mail.
-FAMILIAS_EM_TESTE = {"meso", "trico", "coco", "noct", "adg443", "chlnn", "sst", "pluma"}
+FAMILIAS_EM_TESTE = {"meso", "trico", "coco", "noct", "noct3", "adg443", "chlnn", "sst", "pluma"}
 # famílias em que a anomalia é para baixo (valor menor que o normal)
 FAMILIAS_DESCENDENTES = {"sst"}

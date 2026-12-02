@@ -12,7 +12,7 @@ from . import config
 
 NIVEIS = ["normal", "atencao", "alerta"]
 SPREAD_MIN = {"ndci": config.SPREAD_MIN, "mci": 0.0005, "ndni": 0.015, "b04": 0.002, "r665": 0.002,
-              "meso": 0.02, "trico": 5.0, "coco": 10.0, "noct": 1.0, "adg443": 0.08, "chlnn": 0.08, "sst": 0.5}
+              "meso": 0.02, "trico": 5.0, "coco": 10.0, "noct": 1.0, "noct3": 1.0, "adg443": 0.08, "chlnn": 0.08, "sst": 0.5}
 
 
 def _familia(metrica):
@@ -104,7 +104,7 @@ def avaliar(obs, tipo_zona: str, zona_id: str | None = None):
         acima = {_familia(c["metrica"]) for c in cands if c["nivel"] != "normal"}
 
         sinais = ["limite_fixo"] if fixo else []
-        if "noct" in acima:
+        if acima & {"noct", "noct3"}:
             sinais.append("noctiluca")                 # mar: assinatura de Noctiluca
         if "mci" in acima:
             sinais.append("clorofila_alta")            # mar: dinoflagelado / alta biomassa

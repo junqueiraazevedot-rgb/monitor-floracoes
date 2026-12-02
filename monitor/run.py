@@ -6,6 +6,7 @@
   python -m monitor.run zonas                  # (re)publica os polígonos das zonas no Supabase
 """
 import argparse
+import re
 import datetime as dt
 
 from shapely.geometry import shape
@@ -19,7 +20,7 @@ def publicar_zonas():
     print(f"{len(linhas)} zonas publicadas")
 
 
-EXTRAS = {"noct_km2", "adg443_p50", "chlnn_p50", "sst_p90"}
+EXTRAS = {"noct_km2", "noct3_km2", "adg443_p50", "chlnn_p50", "sst_p90"}
 
 
 def coletar(inicio: dt.date, fim: dt.date, tipos=None, zonas_ids=None, res_s3=300, so_extras=False):
@@ -68,16 +69,22 @@ def coletar(inicio: dt.date, fim: dt.date, tipos=None, zonas_ids=None, res_s3=30
                 if lote:
                     cols = set().union(*lote)     # PostgREST exige o mesmo conjunto de colunas no lote
                     lote = [{c: l.get(c) for c in cols} for l in lote]
-                    try:
-                        store.upsert("observacoes", lote, "zona,data,sensor")
-                    except RuntimeError as e:
-                        # colunas novas ainda não criadas no Supabase: grava sem os extras e avisa
-                        if not any(k in str(e) for k in ("PGRST204", "column")):
-                            raise
-                        print(f"AVISO: colunas do nível 2 ainda não existem no Supabase ({e}); gravando sem elas")
-                        lote = [{c: v for c, v in l.items() if c not in EXTRAS} for l in lote
-                                if set(l) - EXTRAS - {"zona", "data", "sensor"}]
-                        store.upsert("observacoes", lote, "zona,data,sensor")
+                    faltando = set()
+                    for _ in range(len(EXTRAS) + 1):
+                        try:
+                            store.upsert("observacoes", lote, "zona,data,sensor")
+                            break
+                        except RuntimeError as e:
+                            # coluna nova ainda não criada no Supabase: tira só ela e tenta de novo
+                            m = re.search(r"find the '([a-z0-9_]+)' column", str(e))
+                            if not m or m.group(1) not in EXTRAS or m.group(1) in faltando:
+                                raise
+                            faltando.add(m.group(1))
+                            print(f"AVISO: coluna {m.group(1)} ainda não existe no Supabase; gravando sem ela")
+                            lote = [{c: v for c, v in l.items() if c != m.group(1)} for l in lote]
+                            lote = [l for l in lote if set(l) - {"zona", "data", "sensor"}]
+                            if not lote:
+                                break
             print(f"{zid}: {a}..{b} -> {len(linhas)} imagens, {len(extras)} com extras")
             a = b + dt.timedelta(days=1)
     if falhas:

@@ -223,19 +223,24 @@ def parse_resposta_s3(j, res=300):
 
 
 # --- Extras do mar: OLCI nível 2 (reflectância corrigida) e SLSTR (temperatura) -------------------
-# noct     : pixel com NDNI corrigido (709 x 490) > 0,20 — calibrado na Noctiluca de 19–23/07/2024
+# noct     : pixel com NDNI corrigido (709 x 490) > 0,20  (v2)
+# noct3    : v2 + sem turbidez + pouco infravermelho (v3; corta ~70% do ruído e mantém jul/2024) — calibrado na Noctiluca de 19–23/07/2024
 #            (2023, mesmo período: 0 a 1 km²; 2024: 6 a 15 km² no setor Sul de SC)
 # adg443   : absorção por matéria orgânica dissolvida (log10 m⁻¹) — pluma da Lagoa dos Patos
 # chlnn    : clorofila (rede neural, log10 mg/m³)
 # sst      : temperatura de brilho em 11 µm (°C), p90 do setor (os pixels mais quentes = sem nuvem)
 EVALSCRIPT_S3_L2 = """//VERSION=3
-function setup(){return{input:[{bands:["B04","B11","B21","T865","ADG443_NN","CHL_NN","dataMask"]}],
-output:[{id:"noct",bands:1,sampleType:"FLOAT32"},{id:"adg",bands:1,sampleType:"FLOAT32"},
-{id:"chl",bands:1,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]}}
+function setup(){return{input:[{bands:["B04","B06","B08","B11","B17","B21","T865","ADG443_NN","CHL_NN","dataMask"]}],
+output:[{id:"noct",bands:1,sampleType:"FLOAT32"},{id:"noct3",bands:1,sampleType:"FLOAT32"},
+{id:"adg",bands:1,sampleType:"FLOAT32"},{id:"chl",bands:1,sampleType:"FLOAT32"},{id:"dataMask",bands:1}]}}
 function evaluatePixel(s){
  var ok = s.dataMask==1 && s.T865<0.4 && s.B21<0.02 && s.B04>0.0005;
  var ndni = (s.B11 - s.B04) / (s.B11 + s.B04);
- return {noct:[ndni > 0.20 ? 1 : 0], adg:[s.ADG443_NN], chl:[s.CHL_NN], dataMask:[ok?1:0]};
+ var ndti = (s.B08 - s.B06) / (s.B08 + s.B06);          // turbidez (sedimento puxa para cima)
+ var nir = s.B17 / Math.max(s.B11, 1e-6);                // sedimento mantém reflectância em 865
+ var v2 = ndni > 0.20;
+ var v3 = v2 && ndti < -0.10 && nir < 0.15;              // calibrado: jul/2024 x meses de ruído
+ return {noct:[v2?1:0], noct3:[v3?1:0], adg:[s.ADG443_NN], chl:[s.CHL_NN], dataMask:[ok?1:0]};
 }"""
 EVALSCRIPT_SLSTR = """//VERSION=3
 function setup(){return{input:[{bands:["S8","S9","dataMask"]}],
@@ -273,6 +278,7 @@ def extras_mar(cli, geometria_wgs84, inicio, fim, res=300):
     for item in _pedido(cli, geom, inicio, fim, "sentinel-3-olci-l2", EVALSCRIPT_S3_L2, res, [50]):
         out = item.get("outputs", {})
         noct, adg, chl = _stats(out, "noct"), _stats(out, "adg"), _stats(out, "chl")
+        noct3 = _stats(out, "noct3")
         if not noct or not noct.get("sampleCount"):
             continue
         validos = noct["sampleCount"] - noct.get("noDataCount", 0)
@@ -280,6 +286,8 @@ def extras_mar(cli, geometria_wgs84, inicio, fim, res=300):
             continue
         d = item["interval"]["from"][:10]
         por_data.setdefault(d, {})["noct_km2"] = round(noct.get("mean", 0) * validos * px_km2, 2)
+        if noct3 and noct3.get("sampleCount"):
+            por_data[d]["noct3_km2"] = round(noct3.get("mean", 0) * validos * px_km2, 2)
         por_data[d]["adg443_p50"] = ((adg or {}).get("percentiles") or {}).get("50.0")
         por_data[d]["chlnn_p50"] = ((chl or {}).get("percentiles") or {}).get("50.0")
         por_data[d]["valid_frac_l2"] = round(validos / noct["sampleCount"], 3)
