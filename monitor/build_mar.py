@@ -37,8 +37,20 @@ def faixa(lin):
     return lin.buffer(D1, single_sided=True).difference(lin.buffer(D0, single_sided=True).buffer(1))
 
 
+def agua_interior_utm():
+    """Lagunas e lagos (OSM) que caem dentro da faixa do mar: saem dos setores."""
+    arq = ROOT / "data" / "agua_interior.geojson"
+    if not arq.exists():
+        return None
+    from shapely.geometry import shape as _shape
+    from shapely.ops import unary_union
+    return unary_union([transform(PARA, _shape(f["geometry"])).buffer(300)
+                        for f in json.load(open(arq))["features"]])
+
+
 def main():
     gj = json.load(open(ROOT / "data" / "zonas.geojson"))
+    lagunas = agua_interior_utm()
     outras = [f for f in gj["features"] if f["properties"].get("tipo") != "mar"]
     novas, usado = [], None
     for zid, area, nome, ln, ls in SETORES:
@@ -46,6 +58,8 @@ def main():
         if usado is not None:
             g = g.difference(usado)          # sem sobreposição entre setores vizinhos
         usado = g if usado is None else usado.union(g)
+        if lagunas is not None:
+            g = g.difference(lagunas)        # tira lagunas costeiras (Santa Marta, Camacho, Garopaba do Sul...)
         g = g.buffer(0).simplify(200)
         novas.append({"type": "Feature", "geometry": mapping(transform(DE, g)),
                       "properties": {"id": zid, "area": area, "nome": nome, "tipo": "mar", "sensor": "S3",
