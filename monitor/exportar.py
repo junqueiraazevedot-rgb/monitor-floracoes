@@ -9,12 +9,18 @@ from . import store, config
 alvo = sys.argv[1]
 print("CSV_INICIO")
 if alvo == "avaliacoes":
-    r = requests.get(f"{config.SUPABASE_URL}/rest/v1/avaliacoes",
-                     params={"nivel": "neq.normal", "select": "zona,data,nivel,metrica,valor,base,z,sinais,valid_frac",
-                             "order": "zona,data"}, headers=store._h(), timeout=120)
-    r.raise_for_status()
+    todos, ini = [], 0
+    while True:
+        r = requests.get(f"{config.SUPABASE_URL}/rest/v1/avaliacoes",
+                         params={"nivel": "neq.normal", "select": "zona,data,nivel,metrica,valor,base,z,sinais,valid_frac",
+                                 "order": "zona,data"}, headers=store._h({"Range": f"{ini}-{ini + 999}"}), timeout=120)
+        r.raise_for_status()
+        todos += r.json()
+        if len(r.json()) < 1000:
+            break
+        ini += 1000
     print("zona,data,nivel,metrica,valor,base,z,sinais,valid_frac")
-    for a in r.json():
+    for a in todos:
         print(",".join(str(a[k]) if k != "sinais" else "|".join(a[k] or []) for k in
                        ["zona", "data", "nivel", "metrica", "valor", "base", "z", "sinais", "valid_frac"]))
 else:
