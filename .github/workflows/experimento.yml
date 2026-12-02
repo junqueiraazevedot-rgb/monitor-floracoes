@@ -6,7 +6,7 @@ on:
       modulo:
         description: "Experimento a rodar"
         type: choice
-        options: [teste_noctiluca, teste_noctiluca2, sondagem]
+        options: [teste_noctiluca, teste_noctiluca2, teste_noctiluca3, sondagem]
         default: teste_noctiluca
 
 jobs:
