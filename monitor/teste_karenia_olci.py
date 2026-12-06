@@ -120,7 +120,7 @@ def main():
                             query={"eo:cloud_cover": {"lt": 85}}).items())
     print(f"{len(itens)} cenas OLCI em {PERIODO}", flush=True)
     reg, erros = [], 0
-    with cf.ThreadPoolExecutor(8) as ex:
+    with cf.ThreadPoolExecutor(16) as ex:
         fut = {ex.submit(processa, it, zs, caixa): it for it in itens}
         for k, f in enumerate(cf.as_completed(fut)):
             try:
