@@ -75,8 +75,7 @@ def main():
         na_baia |= m
     print(f"grade {W}x{H} px de {RES:.0f} m")
 
-    cat = pystac_client.Client.open("https://planetarycomputer.microsoft.com/api/stac/v1",
-                                    modifier=planetary_computer.sign_inplace)
+    cat = pystac_client.Client.open("https://planetarycomputer.microsoft.com/api/stac/v1")
     bbox4326 = transform(Transformer.from_crs(32722, 4326, always_xy=True).transform, uniao).bounds
     itens = list(cat.search(collections=["sentinel-2-l2a"], bbox=bbox4326, datetime=f"{INICIO}/{FIM}",
                             query={"eo:cloud_cover": {"lt": MAX_NUVEM}, "s2:mgrs_tile": {"eq": "22JGQ"}}).items())
@@ -89,7 +88,7 @@ def main():
     reg, escuros, validos = [], [], []
     sig = SIGMA_M / RES
     for n, d in enumerate(datas):
-        it = por_data[d]
+        it = planetary_computer.sign(por_data[d])   # assina na hora (o token expira em ~1 h)
         try:
             off = 1000.0 if it.properties.get("s2:processing_baseline", "00") >= "04.00" else 0.0
             b = (minx, miny, maxx, maxy)
