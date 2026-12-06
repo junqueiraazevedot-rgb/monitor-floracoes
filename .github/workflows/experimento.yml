@@ -24,7 +24,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - if: startsWith(inputs.modulo, 'teste_karenia')
-        run: pip install pystac-client planetary-computer rasterio scipy xarray h5netcdf fsspec aiohttp
+        run: pip install pystac-client planetary-computer rasterio scipy xarray h5netcdf h5py fsspec aiohttp
       - run: python -m monitor.${{ inputs.modulo }}
         env:
           CDSE_CLIENT_ID: ${{ secrets.CDSE_CLIENT_ID }}
