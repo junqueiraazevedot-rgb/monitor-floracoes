@@ -6,7 +6,7 @@ on:
       modulo:
         description: "Experimento a rodar"
         type: choice
-        options: [teste_noctiluca, teste_noctiluca2, teste_noctiluca3, teste_noctiluca4, baixar_agua, sondagem]
+        options: [teste_noctiluca, teste_noctiluca2, teste_noctiluca3, teste_noctiluca4, baixar_agua, sondagem, teste_karenia]
         default: teste_noctiluca
 
 jobs:
@@ -19,6 +19,8 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements.txt
+      - if: inputs.modulo == 'teste_karenia'
+        run: pip install pystac-client planetary-computer rasterio scipy
       - run: python -m monitor.${{ inputs.modulo }}
         env:
           CDSE_CLIENT_ID: ${{ secrets.CDSE_CLIENT_ID }}
